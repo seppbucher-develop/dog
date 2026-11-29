@@ -330,6 +330,23 @@ describe('Bots', () => {
     expect(slots).toEqual([2, 3]);
   });
 
+  it('Experte kommt mit dem Ass heraus, statt es im Haus zu verbrauchen und die Restkarten abzuwerfen', () => {
+    // Grün: Plätze 2 und 3 belegt, Kugel auf Platz 0, letzte Kugel im Heim; Rest 3 und 10 wären ohne Ringkugel unspielbar
+    const s = scenario(
+      { players: 4 },
+      {
+        pegs: {
+          [peg(2, 0)]: fin(3), [peg(2, 1)]: fin(2), [peg(2, 2)]: fin(0),
+          [peg(0, 0)]: fin(3), [peg(0, 1)]: fin(2), [peg(0, 2)]: fin(1), [peg(0, 3)]: ring(30),
+        },
+        hands: [['9', '4'], ['J', '7'], ['A', '3', '10'], ['K', '7']],
+        current: 2,
+      },
+    );
+    const a = chooseAction(s, 2, 'expert', makeRand(1));
+    expect(a.moves).toEqual([{ t: 'start', peg: peg(2, 3) }]);
+  });
+
   it('Experte bereitet mit seinem Zug den Zug mit der abgegebenen Karte vor', () => {
     // Partner (Spieler 2) hält die 9 und steht 8 Felder vor dem Haus; der Bube holt ihn mit dem Tausch genau dorthin
     const s = scenario(

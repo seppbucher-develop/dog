@@ -506,6 +506,16 @@ function blockadeRisk(state: GameState, layout: Layout, player: number, after: P
   return (1 - notBlocked) * retreat;
 }
 
+/**
+ * Eigener Abwurf: Kann der Bot nach dem Zug keine seiner Restkarten mehr spielen, muss er sie alle abwerfen
+ * (Anzahl Karten), sonst 0.
+ */
+function ownDump(state: GameState, player: number, after: Peg[], rest: Card[]): number {
+  if (rest.length === 0) return 0;
+  const playable = playableCards(state, player, after);
+  return rest.some((c) => playable.get(c)) ? 0 : rest.length;
+}
+
 /** Anteil der Sperrgefahr, der bleibt, wenn nach dem Zug noch eine 4 (oder ein Joker) auf der Hand ist */
 const BLOCKADE_RETREAT_FACTOR = 0.25;
 
@@ -647,6 +657,7 @@ export function chooseAction(
       if (params.wrapFinish) add('Rückwärts über Start', -params.wrapFinish * wrapPenalty(state, layout, player, play, after, () => (wrapRisk ??= buildRisk(state, layout, player, 0))));
       if (params.retreat && play.moves.some((m) => m.t === 'move' && m.steps < 0) && !entersHouse(state.pegs, after) && !capturesEnemy(state.pegs, after, teamColors(layout, player))) add('Rückzug', -params.retreat);
       if (counted && params.blockade) add('Sperrgefahr', -params.blockade * blockadeRisk(state, layout, player, after, counted, known.heldBy, restHand(state.hands[player]!, play.card)));
+      if (counted) add('eigener Abwurf', -params.forceDump! * ownDump(state, player, after, restHand(state.hands[player]!, play.card)));
       if (counted) add('erzwungene Abwürfe', params.forceDump! * dumpBalance(state, layout, player, after, counted, known.heldBy));
       add('Rauschen', rand() * params.noise);
       termsOf.push(terms);
