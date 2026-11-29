@@ -347,6 +347,36 @@ describe('Bots', () => {
     expect(a.moves).toEqual([{ t: 'start', peg: peg(2, 3) }]);
   });
 
+  describe('Sperre des Partners durch die eigene Startkugel', () => {
+    // Grün (Spieler 2, Startfeld 32) kann mit dem Ass starten oder im Zielhaus aufrücken; die einzige Ringkugel des Partners steht 7 Felder vor dem Startfeld
+    const setup = (partnerCard: Card, partnerPegs: Record<number, ReturnType<typeof ring>> = {}) => {
+      const s = scenario(
+        { players: 4 },
+        {
+          pegs: { [peg(2, 0)]: fin(3), [peg(2, 1)]: fin(2), [peg(2, 2)]: fin(0), [peg(0, 0)]: ring(25), ...partnerPegs },
+          hands: [[partnerCard, '9'], ['J'], ['A', '3', '10'], ['K']],
+          current: 2,
+        },
+      );
+      s.given = [{ from: 2, to: 0, card: partnerCard }];
+      return s;
+    };
+    const starts = (s: ReturnType<typeof setup>) => chooseAction(s, 2, { ...LEVEL_PARAMS.expert, lookahead: undefined }, makeRand(1)).moves.some((m) => m.t === 'start');
+
+    it('Ohne Entlastung kommt der Bot nicht heraus und sperrt den Partner nicht', () => {
+      expect(starts(setup('9'))).toBe(false);
+    });
+    it('Mit der bekannten 4 des Partners kommt er heraus', () => {
+      expect(starts(setup('4'))).toBe(true);
+    });
+    it('Mit dem bekannten Buben des Partners und tauschbaren Kugeln kommt er heraus', () => {
+      expect(starts(setup('J', { [peg(1, 0)]: ring(40) }))).toBe(true);
+    });
+    it('Mit einer anderen beweglichen Kugel des Partners kommt er heraus', () => {
+      expect(starts(setup('9', { [peg(0, 1)]: ring(50) }))).toBe(true);
+    });
+  });
+
   it('Experte bereitet mit seinem Zug den Zug mit der abgegebenen Karte vor', () => {
     // Partner (Spieler 2) hält die 9 und steht 8 Felder vor dem Haus; der Bube holt ihn mit dem Tausch genau dorthin
     const s = scenario(

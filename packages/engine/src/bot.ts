@@ -502,8 +502,52 @@ function blockadeRisk(state: GameState, layout: Layout, player: number, after: P
   }
   if (!movers.every((o) => exposed.has(o.id))) return 0;
   // Eine Rest-4 (oder Joker als 4) zieht die Kugel immer vor der Sperre zurück: dann droht kein Totalabwurf
-  const retreat = rest.some((c) => c === '4' || c === 'JOKER') ? BLOCKADE_RETREAT_FACTOR : 1;
+  const retreat = rest.some((c) => c === '4' || c === 'JOKER') || relievedByKnownCard(state, layout, player, after, movers, heldBy) ? BLOCKADE_RETREAT_FACTOR : 1;
   return (1 - notBlocked) * retreat;
+}
+
+/** Spieler, dem die Farbe gehört */
+function ownerOfColor(layout: Layout, color: number): number {
+  return layout.colorsOf.findIndex((cs) => cs.includes(color));
+}
+
+/**
+ * Hat jeder Besitzer der gesperrten Kugeln eine bekannte Tauschkarte (4, Joker, Bube), die er trotz der Sperre spielen kann?
+ * Dann wirft er nicht die ganze Hand ab: die 4 zieht zurück, der Bube tauscht (sofern tauschbare Kugeln da sind).
+ */
+function relievedByKnownCard(state: GameState, layout: Layout, player: number, after: Peg[], stuck: Peg[], heldBy?: { partner: number; card: Card }): boolean {
+  if (!heldBy || !['4', 'J', 'JOKER'].includes(heldBy.card)) return false;
+  if (!stuck.every((o) => ownerOfColor(layout, o.color) === heldBy.partner)) return false;
+  return playableCards(state, heldBy.partner, after).get(heldBy.card) === true;
+}
+
+/** Grundgewicht, mit dem die Sperre des Partners durch die eigene frisch gestartete Kugel zählt (der Partner hat oft andere Karten) */
+const SELF_BLOCK_BASE = 0.5;
+
+/**
+ * Sperre für den Partner: Der Zug startet eine eigene Kugel, die danach als Sperre auf dem Startfeld steht. Schwach bewertet,
+ * wenn der Partner andere bewegliche Kugeln hat (dann zieht er mit denen) oder eine bekannte Tauschkarte (4, Bube mit tauschbaren
+ * Kugeln, Joker), die er trotzdem spielen kann. Die eigenen Kugeln zählen nicht: sie zieht der Bot selbst weiter.
+ */
+function selfBlockRisk(state: GameState, layout: Layout, player: number, before: Peg[], after: Peg[], heldBy?: { partner: number; card: Card }): number {
+  const friendly = teamColors(layout, player);
+  const fresh = after.filter(
+    (p) => friendly.includes(p.color) && p.pos.t === 'ring' && p.pos.f === startField(p.color) && before.find((q) => q.id === p.id)!.pos.t === 'home' && ownerOfColor(layout, p.color) === player,
+  );
+  if (fresh.length === 0) return 0;
+  let risk = 0;
+  for (let q = 0; q < state.config.players; q++) {
+    if (q === player || layout.teamOf[q] !== layout.teamOf[player] || state.hands[q]!.length === 0) continue;
+    const mine = after.filter((o) => layout.colorsOf[q]!.includes(o.color));
+    // Andere bewegliche Kugeln (auch im Zielhaus) lassen den Partner ziehen
+    const movers = mine.filter((o) => o.pos.t === 'ring' && !o.pos.lap);
+    if (movers.length === 0 || mine.some((o) => o.pos.t === 'fin' && o.pos.s < FINISH_SLOTS - 1)) continue;
+    const exposed = movers.filter((o) => fresh.some((f) => blockReach(layout, o, (f.pos as { f: number }).f) === 1));
+    if (exposed.length < movers.length) continue;
+    const known = heldBy && heldBy.partner === q ? heldBy : undefined;
+    risk = Math.max(risk, SELF_BLOCK_BASE * (relievedByKnownCard(state, layout, player, after, movers, known) ? BLOCKADE_RETREAT_FACTOR : 1));
+  }
+  return risk;
 }
 
 /**
@@ -657,6 +701,7 @@ export function chooseAction(
       if (params.wrapFinish) add('Rückwärts über Start', -params.wrapFinish * wrapPenalty(state, layout, player, play, after, () => (wrapRisk ??= buildRisk(state, layout, player, 0))));
       if (params.retreat && play.moves.some((m) => m.t === 'move' && m.steps < 0) && !entersHouse(state.pegs, after) && !capturesEnemy(state.pegs, after, teamColors(layout, player))) add('Rückzug', -params.retreat);
       if (counted && params.blockade) add('Sperrgefahr', -params.blockade * blockadeRisk(state, layout, player, after, counted, known.heldBy, restHand(state.hands[player]!, play.card)));
+      if (counted && params.blockade) add('Sperre für Partner', -params.blockade * selfBlockRisk(state, layout, player, state.pegs, after, known.heldBy));
       if (counted) add('eigener Abwurf', -params.forceDump! * ownDump(state, player, after, restHand(state.hands[player]!, play.card)));
       if (counted) add('erzwungene Abwürfe', params.forceDump! * dumpBalance(state, layout, player, after, counted, known.heldBy));
       add('Rauschen', rand() * params.noise);
