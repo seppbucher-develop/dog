@@ -515,3 +515,30 @@ describe('Sofortiger Sieg', () => {
     }
   });
 });
+
+describe('Eigener Abwurf nach dem Einzug', () => {
+  it('Experte bringt die letzte Kugel auf dem Ring mit der Dame ins Haus, statt sie auf das Startfeld zu ziehen', () => {
+    // Stellung aus einem Spiellog: Gelb hat Haus2/3 belegt, #9 steht 10 Felder vor dem Startfeld, #8 ist im Heim.
+    // Dame -> Haus1; die Resthand wäre danach tot (ohnehin nicht spielbar), die 10 liesse nur noch 1 oder 2 ins Haus.
+    const s = scenario(
+      { players: 4 },
+      {
+        pegs: {
+          [peg(0, 0)]: fin(3), [peg(0, 1)]: fin(2), [peg(0, 2)]: fin(1), [peg(0, 3)]: fin(0),
+          [peg(2, 2)]: fin(3), [peg(2, 3)]: fin(2), [peg(2, 1)]: ring(22),
+          [peg(1, 0)]: fin(3), [peg(1, 1)]: fin(1), [peg(1, 2)]: fin(2), [peg(1, 3)]: ring(5),
+          [peg(3, 0)]: fin(3), [peg(3, 1)]: fin(2), [peg(3, 2)]: ring(51),
+        },
+        hands: [['3', 'A', '4', '6', '4', '10'], ['J', '10', '5', '2', 'A'], ['5', '3', '4', '8', '10', 'Q'], ['8', '2', '8', 'K', '3', 'A']],
+        current: 2,
+      },
+    );
+    // Die Vorausschau würfelt: über 20 Seeds muss die Dame klar überwiegen (vorher 0 von 20)
+    let queens = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const a = chooseAction(s, 2, 'expert', makeRand(seed));
+      if (a.card === 'Q' && !(a.moves[0] as { pass?: boolean }).pass) queens++;
+    }
+    expect(queens).toBeGreaterThanOrEqual(14);
+  });
+});
