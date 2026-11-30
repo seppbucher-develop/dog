@@ -552,10 +552,13 @@ function selfBlockRisk(state: GameState, layout: Layout, player: number, before:
 
 /**
  * Eigener Abwurf: Kann der Bot nach dem Zug keine seiner Restkarten mehr spielen, muss er sie alle abwerfen
- * (Anzahl Karten), sonst 0.
+ * (Anzahl Karten), sonst 0. Bringt der Zug die letzte eigene Ringkugel ins Zielhaus, sind die Restkarten ohnehin tot:
+ * gespielt hätten sie nur diese Kugel am Haus vorbei weitergetrieben. Dann kein Abzug.
  */
-function ownDump(state: GameState, player: number, after: Peg[], rest: Card[]): number {
+function ownDump(state: GameState, layout: Layout, player: number, after: Peg[], rest: Card[]): number {
   if (rest.length === 0) return 0;
+  const own = layout.colorsOf[player]!;
+  if (entersHouse(state.pegs, after) && !after.some((p) => own.includes(p.color) && p.pos.t === 'ring')) return 0;
   const playable = playableCards(state, player, after);
   return rest.some((c) => playable.get(c)) ? 0 : rest.length;
 }
@@ -702,7 +705,7 @@ export function chooseAction(
       if (params.retreat && play.moves.some((m) => m.t === 'move' && m.steps < 0) && !entersHouse(state.pegs, after) && !capturesEnemy(state.pegs, after, teamColors(layout, player))) add('Rückzug', -params.retreat);
       if (counted && params.blockade) add('Sperrgefahr', -params.blockade * blockadeRisk(state, layout, player, after, counted, known.heldBy, restHand(state.hands[player]!, play.card)));
       if (counted && params.blockade) add('Sperre für Partner', -params.blockade * selfBlockRisk(state, layout, player, state.pegs, after, known.heldBy));
-      if (counted) add('eigener Abwurf', -params.forceDump! * ownDump(state, player, after, restHand(state.hands[player]!, play.card)));
+      if (counted) add('eigener Abwurf', -params.forceDump! * ownDump(state, layout, player, after, restHand(state.hands[player]!, play.card)));
       if (counted) add('erzwungene Abwürfe', params.forceDump! * dumpBalance(state, layout, player, after, counted, known.heldBy));
       add('Rauschen', rand() * params.noise);
       termsOf.push(terms);
