@@ -566,11 +566,21 @@ describe('Kartentausch: Hauskarte behalten', () => {
     expect(chooseExchange(s, 2, 'expert', makeRand(1)).card).toBe('5');
   });
 
-  it('Sind alle Karten Hauskarten, bleibt wenigstens die Gewinnkarte', () => {
+  it('Sind alle Karten Hauskarten (ohne Sieg), gibt er trotzdem eine ab', () => {
+    // 8 -> Haus 0, 9 -> Haus 1: beide kommen ins Haus, aber die vierte Kugel steht noch draußen
     const s = scenario(
       { players: 4 },
-      { pegs: { ...rotFertig, [peg(2, 0)]: ring(25), [peg(2, 1)]: fin(3), [peg(2, 2)]: fin(1), [peg(2, 3)]: fin(2) }, hands: [['10', '9'], ['A', '5'], ['8', '7'], ['J', 'JOKER']], current: 2 },
+      { pegs: { ...rotFertig, [peg(2, 0)]: ring(25), [peg(2, 1)]: fin(3), [peg(2, 2)]: fin(2), [peg(2, 3)]: ring(40) }, hands: [['10', '7'], ['A', '5'], ['8', '9'], ['J', 'JOKER']], current: 2 },
     );
-    expect(chooseExchange(s, 2, 'expert', makeRand(1)).card).toBe('7'); // 7 auf Haus 0 wäre +64: Startfeld, kein Haus
+    expect(['8', '9']).toContain(chooseExchange(s, 2, 'expert', makeRand(1)).card);
+  });
+
+  it('Mit Gewinnkarte und Hauskarte behält er die Gewinnkarte', () => {
+    // 8 gewinnt (Haus 0); 5 allein käme nicht ins Haus, 9 würde auf die besetzte Haus 1 laufen
+    const s = scenario(
+      { players: 4 },
+      { pegs: { ...rotFertig, [peg(2, 0)]: ring(25), [peg(2, 1)]: fin(3), [peg(2, 2)]: fin(1), [peg(2, 3)]: fin(2) }, hands: [['10', '9'], ['A', '5'], ['8', '9'], ['J', 'JOKER']], current: 2 },
+    );
+    expect(chooseExchange(s, 2, 'expert', makeRand(1)).card).toBe('9');
   });
 });

@@ -849,7 +849,7 @@ export function chooseExchange(state: GameState, player: number, level: BotLevel
     const helps = layout.teamOf[target] === layout.teamOf[player];
     // Karten, mit denen ich selbst ins Haus komme (Sieg zuerst), behalte ich, solange eine andere Karte zum Abgeben bleibt
     const { win, house } = helps ? houseCards(state, layout, player, hand) : { win: new Set<Card>(), house: new Set<Card>() };
-    // (sind alle Karten Hauskarten, bleiben wenigstens die Gewinnkarten bei mir)
+    // Sind alle Karten Hauskarten, bleiben nur die Gewinnkarten bei mir (sind auch alle gewinnend, gebe ich eine ab: die übrigen gewinnen ebenfalls)
     const keep = hand.some((c) => !house.has(c)) ? house : hand.some((c) => !win.has(c)) ? win : new Set<Card>();
     card = sorted.find((c) => !keep.has(c)) ?? sorted[0]!; // die unwichtigste Karte
     if (params.teamwork && helps) card = cardForPartner(state, layout, player, hand, params.giftPlayable, params.giftTactic, params.keepLastStarter, keep) ?? card;
