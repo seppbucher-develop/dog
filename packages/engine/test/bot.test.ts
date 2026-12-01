@@ -195,6 +195,14 @@ describe('Bots', () => {
     });
   });
 
+  it('Joker als 4 vom Startfeld zurück nur, wenn die Einfahrt ins Haus frei ist', () => {
+    // Hausplatz 0 besetzt: die letzte Kugel käme nach dem Sprung auf +60 nicht ins Haus (Log-Aktion 185)
+    const pegs = { [peg(0, 0)]: fin(3), [peg(0, 1)]: fin(2), [peg(0, 2)]: fin(0), [peg(0, 3)]: ring(0), [peg(1, 0)]: ring(40) };
+    const s = scenario({ players: 4 }, { pegs, hands: [['8', '6', '5', '2', 'JOKER'], ['5'], ['5'], ['5']] });
+    const a = chooseAction(s, 0, 'expert', makeRand(1));
+    expect(a.moves.some((m) => m.t === 'move' && m.steps < 0)).toBe(false);
+  });
+
   it('Experte schlägt eine gegnerische Kugel, wenn es geht', () => {
     const s = scenario(
       { players: 4 },

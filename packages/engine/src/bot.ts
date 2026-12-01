@@ -447,7 +447,8 @@ function wrapPenalty(state: GameState, layout: Layout, player: number, play: Pla
       }
       continue;
     }
-    if (run === 0 || reachesHouse(stepSums(hand, layout), toStart, run)) continue;
+    // run === 0: Hausplatz 0 ist besetzt, die Einfahrt ist blockiert; der Sprung über das Startfeld bringt dann nichts (hits = 0)
+    if (reachesHouse(stepSums(hand, layout), toStart, run)) continue;
     // Solange noch Handkarten übrig sind, kommen keine neuen: die Kugel stünde bis zur nächsten Runde ungeschützt vor dem Haus
     if (hand.length > 0) {
       penalty += gain;
