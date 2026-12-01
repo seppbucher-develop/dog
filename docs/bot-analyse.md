@@ -126,6 +126,7 @@ Gemessen wird immer A (Experte mit Zusatzterm, mit Partner) gegen den Experten o
 - `giftPlayable`: beim Tausch Zusatzwert für eine Karte, die der Partner spielen kann, wenn er sonst seine Hand abwerfen müsste.
 - Erstspieler: Der Bot ermittelt beim Tausch, wer vom Team als Erster spielt (z. B. ein fertiger Spieler, der für den Partner mitspielt). Hat dieser als Empfänger keine spielbare Karte, gibt der Bot nur spielbare Karten, auch den einzigen eigenen Starter.
 - `giftTactic`: beim Tausch Zusatzwert für den Wertverlust gegnerischer Kugeln, den der Partner mit der Karte durch Schlagen oder Tauschen erreichen kann (nah am Haus am höchsten).
+- Hauskarten behalten (`houseCards`, alle Stufen außer Anfänger): Karten, mit denen der Bot beim Tausch selbst eine Kugel ins Zielhaus bringen kann, gibt er nicht ab, solange eine andere Karte bleibt (Gewinnkarten zuerst). Auslöser war ein Log, in dem Gelb die 8 abgab, mit der er sofort gewonnen hätte. Sind alle Karten Hauskarten, bleiben nur die Gewinnkarten.
 
 | Einstellung | Siegquote A |
 |---|---|
