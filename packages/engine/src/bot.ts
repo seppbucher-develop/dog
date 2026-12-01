@@ -417,6 +417,44 @@ function reachesHouse(sums: Set<number>, toStart: number, run: number): boolean 
   return false;
 }
 
+/**
+ * Belegungen des Zielhauses, die entstehen, wenn genau `r` Schritte auf die Hauskugeln verteilt werden (eine 7 darf mehrere Kugeln
+ * ziehen; Kugeln im Haus dürfen einander nicht überspringen). Von der tiefsten Kugel aus: jede rückt höchstens bis vor die nächste.
+ */
+function houseOutcomes(occ: boolean[], r: number, slot = FINISH_SLOTS - 1): boolean[][] {
+  if (slot < 0) return r === 0 ? [occ] : [];
+  if (!occ[slot]) return houseOutcomes(occ, r, slot - 1);
+  const out: boolean[][] = [];
+  for (let d = 0; d <= r && slot + d < FINISH_SLOTS; d++) {
+    if (d > 0 && occ[slot + d]) break;
+    const next = occ.slice();
+    next[slot] = false;
+    next[slot + d] = true;
+    out.push(...houseOutcomes(next, r - d, slot - 1));
+  }
+  return out;
+}
+
+/** Kommt die Kugel mit den Karten ins Zielhaus? Zusätzlich zur Schrittsumme auf der Ringkugel: eine 7 (oder Joker als 7) kann Hauskugeln aufrücken und den Rest der Ringkugel geben. */
+function handReachesHouse(cards: Card[], layout: Layout, pegs: Peg[], color: number, toStart: number): boolean {
+  const run = freeFinishRun(pegs, color);
+  if (reachesHouse(stepSums(cards, layout), toStart, run)) return true;
+  const i = cards.findIndex((c) => c === '7' || c === 'JOKER');
+  if (i < 0) return false;
+  const occ = Array.from({ length: FINISH_SLOTS }, (_, k) => pegs.some((q) => q.color === color && q.pos.t === 'fin' && q.pos.s === k));
+  if (!occ.some(Boolean)) return false;
+  const sums = stepSums([...cards.slice(0, i), ...cards.slice(i + 1)], layout);
+  for (const s0 of sums) {
+    if (s0 > toStart) continue;
+    for (let k = 1; k <= 7; k++) {
+      const slot = s0 + k - toStart - 1;
+      if (slot < 0 || slot >= FINISH_SLOTS) continue;
+      for (const o of houseOutcomes(occ, 7 - k)) if (!o.slice(0, slot + 1).some(Boolean)) return true;
+    }
+  }
+  return false;
+}
+
 /** Wert der Einfahrt ins Zielhaus gegenüber der Ringkugel (Zielhaus 600+, Ring höchstens 400) */
 const HOUSE_ENTRY_VALUE = 200;
 
@@ -442,12 +480,12 @@ function wrapPenalty(state: GameState, layout: Layout, player: number, play: Pla
       // Kein Sprung über das Startfeld: Kugel kurz vor dem Haus. Reichte die Hand vorher, nach dem Zurückgehen aber nicht mehr
       // (zu kurz oder darüber hinaus), geht die Einfahrt verloren.
       if (run > 0 && toStart <= 13 + run) {
-        const sums = stepSums(hand, layout);
-        if (reachesHouse(sums, stepsToStart(layout, before), run) && !reachesHouse(sums, toStart, run)) penalty += HOUSE_ENTRY_VALUE;
+        if (handReachesHouse(hand, layout, after, now.color, stepsToStart(layout, before)) && !handReachesHouse(hand, layout, after, now.color, toStart)) penalty += HOUSE_ENTRY_VALUE;
       }
       continue;
     }
-    if (run === 0 || reachesHouse(stepSums(hand, layout), toStart, run)) continue;
+    // run === 0: Hausplatz 0 ist besetzt, die Einfahrt ist blockiert; der Sprung über das Startfeld bringt dann nichts (hits = 0)
+    if (handReachesHouse(hand, layout, after, now.color, toStart)) continue;
     // Solange noch Handkarten übrig sind, kommen keine neuen: die Kugel stünde bis zur nächsten Runde ungeschützt vor dem Haus
     if (hand.length > 0) {
       penalty += gain;
@@ -457,7 +495,7 @@ function wrapPenalty(state: GameState, layout: Layout, player: number, play: Pla
     const r = risk();
     let hits = 0;
     r.unseen.forEach((n, c) => {
-      if (n > 0 && reachesHouse(stepSums([c], layout), toStart, run)) hits += n;
+      if (n > 0 && handReachesHouse([c], layout, after, now.color, toStart)) hits += n;
     });
     penalty += Math.pow(1 - hits / r.total, 3) * gain;
   }
