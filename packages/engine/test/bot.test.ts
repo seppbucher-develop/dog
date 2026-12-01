@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyAction, BOT_LEVELS, chooseAction, evaluate, type Card, chooseDraw, chooseExchange, createGame, layoutFor, legalPlays, LEVEL_PARAMS, makeRand, type BotLevel, type GameConfig, type GivenCard } from '../src';
+import { applyAction, BOT_LEVELS, chooseAction, evaluate, type Card, chooseDraw, chooseExchange, createGame, layoutFor, legalPlays, LEVEL_PARAMS, makeRand, type BotLevel, type GameConfig, type GivenCard, type PlayTrace } from '../src';
 import { fin, peg, ring, scenario } from './helpers';
 
 /** Experte ohne Vorausschau: prüft die Ein-Zug-Regeln zum Kartentausch isoliert (die Vorausschau bewertet solche Stellungen eigenständig). */
@@ -201,6 +201,23 @@ describe('Bots', () => {
     const s = scenario({ players: 4 }, { pegs, hands: [['8', '6', '5', '2', 'JOKER'], ['5'], ['5'], ['5']] });
     const a = chooseAction(s, 0, 'expert', makeRand(1));
     expect(a.moves.some((m) => m.t === 'move' && m.steps < 0)).toBe(false);
+  });
+
+  it('Joker als 4 vom Startfeld zurück, wenn eine 7 Hauskugeln aufrückt und die Ringkugel genau einfährt', () => {
+    // Hausplätze 0, 1, 3 besetzt: 7 = 1 (Platz 1 -> 2) + 1 (Platz 0 -> 1) + 5 (4 bis Start + Hausplatz 0)
+    const pegs = { [peg(0, 0)]: fin(0), [peg(0, 1)]: fin(1), [peg(0, 2)]: fin(3), [peg(0, 3)]: ring(0), [peg(1, 0)]: ring(40) };
+    const s = scenario({ players: 4 }, { pegs, hands: [['4', '7'], ['5'], ['5'], ['5']] });
+    const trace: PlayTrace[] = [];
+    chooseAction(s, 0, 'expert', makeRand(1), trace);
+    const back = trace.find((t) => t.play.card === '4' && t.play.moves.some((m) => m.t === 'move' && m.steps < 0))!;
+    expect(back.terms['Rückwärts über Start'] ?? 0).toBe(0);
+    // Ohne passende 7-Aufteilung (Platz 0, 2, 3 besetzt, 7 reicht nicht) bleibt der Abzug
+    const pegs2 = { ...pegs, [peg(0, 1)]: fin(2) };
+    const s2 = scenario({ players: 4 }, { pegs: pegs2, hands: [['4', '7'], ['5'], ['5'], ['5']] });
+    const trace2: PlayTrace[] = [];
+    chooseAction(s2, 0, 'expert', makeRand(1), trace2);
+    const back2 = trace2.find((t) => t.play.card === '4' && t.play.moves.some((m) => m.t === 'move' && m.steps < 0))!;
+    expect(back2.terms['Rückwärts über Start']).toBeLessThan(0);
   });
 
   it('Experte schlägt eine gegnerische Kugel, wenn es geht', () => {
