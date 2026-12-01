@@ -746,7 +746,7 @@ const STARTER_GIFT: Record<string, number> = { K: 200, A: 195, JOKER: 190 };
  * Nie eine Karte, ohne die man sich selbst blockiert (Starterkarte nur abgeben, wenn man schon eine Kugel auf dem
  * Ring hat oder noch eine weitere Starterkarte behält).
  */
-function cardForPartner(state: GameState, layout: Layout, player: number, hand: Card[], giftPlayable = 0, giftTactic = 0, keepLastStarter = false): Card | undefined {
+function cardForPartner(state: GameState, layout: Layout, player: number, hand: Card[], giftPlayable = 0, giftTactic = 0, keepLastStarter = false, keep: ReadonlySet<Card> = new Set()): Card | undefined {
   const pegsOf = (who: number) => state.pegs.filter((p) => controlledColors(state, layout, who).includes(p.color));
   const partnerPegs = pegsOf(layout.giveTo[player]!);
   const partnerHome = partnerPegs.filter((p) => p.pos.t === 'home').length;
@@ -788,6 +788,7 @@ function cardForPartner(state: GameState, layout: Layout, player: number, hand: 
   let best: Card | undefined;
   let bestValue = -Infinity;
   for (const c of new Set(hand)) {
+    if (keep.has(c)) continue;
     if (mustHelp && !mustHelp.get(c)) continue;
     if (isStarter(c) && needStarter && myStarters < 2 && (keepLastStarter || !mustHelp)) continue; // sonst komme ich selbst nicht mehr raus
     let value = KEEP_VALUE[c];
@@ -812,6 +813,24 @@ function keepsStarterAndGivesJoker(state: GameState, layout: Layout, player: num
   return noneInPlay && hand.includes('JOKER') && (hand.includes('K') || hand.includes('A'));
 }
 
+/**
+ * Karten der Hand, die der Bot beim Tausch behalten muss, weil er mit ihnen eine Kugel ins Zielhaus bringt (dort ist sie sicher).
+ * `win`: Karten, die das Spiel für das Team sofort gewinnen. Beim Tausch kommt der Partner erst nach mir dran, und bis dahin
+ * kann sich die Stellung ändern (oder er spielt ganz andere Karten): eine solche Karte gebe ich nicht her.
+ */
+function houseCards(state: GameState, layout: Layout, player: number, hand: Card[]): { win: Set<Card>; house: Set<Card> } {
+  const win = new Set<Card>();
+  const house = new Set<Card>();
+  for (const c of new Set(hand)) {
+    const probe: GameState = { ...state, phase: 'playing', current: player, hands: state.hands.map((h, q) => (q === player ? [c] : h)) };
+    const plays = legalPlays(probe, player, true);
+    if (!plays.some((p) => entersHouse(state.pegs, pegsAfterPlay(state.pegs, layout, p)))) continue;
+    house.add(c);
+    if (winningPlay(probe, layout, player, plays)) win.add(c);
+  }
+  return { win, house };
+}
+
 /** Einzelspiel: Bot zieht blind eine Karte des rechten Nachbarn. */
 export function chooseDraw(state: GameState, player: number, rand: () => number): Extract<Action, { t: 'draw' }> {
   const theirs = state.hands[(player + 1) % state.config.players]!;
@@ -826,10 +845,14 @@ export function chooseExchange(state: GameState, player: number, level: BotLevel
   let card: Card = hand[Math.floor(rand() * hand.length)]!;
   if (level !== 'beginner') {
     const sorted = hand.slice().sort((a, b) => KEEP_VALUE[a] - KEEP_VALUE[b]);
-    card = sorted[0]!; // die unwichtigste Karte
     const target = layout.giveTo[player]!;
     const helps = layout.teamOf[target] === layout.teamOf[player];
-    if (params.teamwork && helps) card = cardForPartner(state, layout, player, hand, params.giftPlayable, params.giftTactic, params.keepLastStarter) ?? card;
+    // Karten, mit denen ich selbst ins Haus komme (Sieg zuerst), behalte ich, solange eine andere Karte zum Abgeben bleibt
+    const { win, house } = helps ? houseCards(state, layout, player, hand) : { win: new Set<Card>(), house: new Set<Card>() };
+    // (sind alle Karten Hauskarten, bleiben wenigstens die Gewinnkarten bei mir)
+    const keep = hand.some((c) => !house.has(c)) ? house : hand.some((c) => !win.has(c)) ? win : new Set<Card>();
+    card = sorted.find((c) => !keep.has(c)) ?? sorted[0]!; // die unwichtigste Karte
+    if (params.teamwork && helps) card = cardForPartner(state, layout, player, hand, params.giftPlayable, params.giftTactic, params.keepLastStarter, keep) ?? card;
     if (helps && keepsStarterAndGivesJoker(state, layout, player, hand)) card = 'JOKER';
   }
   return { t: 'exchange', player, card };

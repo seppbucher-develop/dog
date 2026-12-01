@@ -542,3 +542,35 @@ describe('Eigener Abwurf nach dem Einzug', () => {
     expect(queens).toBeGreaterThanOrEqual(14);
   });
 });
+
+describe('Kartentausch: Hauskarte behalten', () => {
+  // Gelb (Spieler 2): Kugel auf +57 (Feld 25 bei Startfeld 32) braucht genau 8 Felder bis Haus 0. Rot ist fertig und spielt für Gelb mit.
+  const rotFertig = { [peg(0, 0)]: fin(0), [peg(0, 1)]: fin(1), [peg(0, 2)]: fin(2), [peg(0, 3)]: fin(3) };
+
+  it('Gibt die Karte nicht ab, mit der er sofort gewinnt (Log-Fall)', () => {
+    const s = scenario(
+      { players: 4 },
+      { pegs: { ...rotFertig, [peg(2, 0)]: ring(25), [peg(2, 1)]: fin(3), [peg(2, 2)]: fin(1), [peg(2, 3)]: fin(2) }, hands: [['10', '9'], ['A', '5'], ['5', '8'], ['J', 'JOKER']], current: 2 },
+    );
+    expect(chooseExchange(s, 2, 'expert', makeRand(1)).card).toBe('5');
+    // der Gewinnzug existiert wirklich
+    const t = { ...s, hands: s.hands.map((h, q) => (q === 2 ? ['8' as Card] : h)) };
+    expect(legalPlays(t, 2).some((p) => p.moves.some((m) => m.t === 'move' && m.peg === peg(2, 0) && m.steps === 8))).toBe(true);
+  });
+
+  it('Gibt auch eine Karte nicht ab, mit der er nur sicher ins Haus kommt (kein Sieg)', () => {
+    const s = scenario(
+      { players: 4 },
+      { pegs: { ...rotFertig, [peg(2, 0)]: ring(25), [peg(2, 1)]: fin(3), [peg(2, 2)]: fin(2), [peg(2, 3)]: ring(40) }, hands: [['10', '9'], ['A', '5'], ['5', '8'], ['J', 'JOKER']], current: 2 },
+    );
+    expect(chooseExchange(s, 2, 'expert', makeRand(1)).card).toBe('5');
+  });
+
+  it('Sind alle Karten Hauskarten, bleibt wenigstens die Gewinnkarte', () => {
+    const s = scenario(
+      { players: 4 },
+      { pegs: { ...rotFertig, [peg(2, 0)]: ring(25), [peg(2, 1)]: fin(3), [peg(2, 2)]: fin(1), [peg(2, 3)]: fin(2) }, hands: [['10', '9'], ['A', '5'], ['8', '7'], ['J', 'JOKER']], current: 2 },
+    );
+    expect(chooseExchange(s, 2, 'expert', makeRand(1)).card).toBe('7'); // 7 auf Haus 0 wäre +64: Startfeld, kein Haus
+  });
+});
