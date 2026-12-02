@@ -854,21 +854,29 @@ function cardForPartner(state: GameState, layout: Layout, player: number, hand: 
 
   // Eine spielbare Karte erspart dem Partner den Abwurf (und mir, meine Sperre für ihn zu räumen): Wert nach der Wahrscheinlichkeit,
   // dass seine übrigen Karten alle unspielbar wären
-  let playable: Map<Card, boolean> | undefined;
+  let playable: Map<Card, number> | undefined; // Wahrscheinlichkeit, dass der Partner die Karte in der erwarteten Stellung spielen kann
   let dumpCards = 0;
   if (giftPlayable > 0) {
     const partner = layout.giveTo[player]!;
     const h = state.hands[partner]!.length;
     const counted = buildRisk(state, layout, player, 0);
-    // Habe ich eine Starterkarte und eine Kugel im Heim, komme ich selbst heraus: meine Kugel auf dem Startfeld sperrt dann dem Partner den Weg
-    let pegs = state.pegs;
-    const home = myStarters > 0 && !myPegs.some((p) => p.pos.t === 'ring' && p.pos.f === startField(p.color)) ? myPegs.find((p) => p.pos.t === 'home') : undefined;
-    if (home) pegs = pegsAfterPlay(pegs, layout, { card: 'K', moves: [{ t: 'start', peg: home.id }] });
-    playable = playableCards(state, partner, pegs);
+    // Komme ich selbst heraus (eigene Starterkarte, sonst vielleicht eine vom Partner), sperrt meine Kugel auf dem Startfeld dem Partner den Weg
+    const home = !myPegs.some((p) => p.pos.t === 'ring' && p.pos.f === startField(p.color)) ? myPegs.find((p) => p.pos.t === 'home') : undefined;
+    let pOut = 0;
+    if (home) {
+      if (myStarters > 0) pOut = 1;
+      else {
+        let starters = 0;
+        for (const c of ['A', 'K', 'JOKER'] as Card[]) starters += counted.unseen.get(c) ?? 0;
+        pOut = 1 - Math.pow(1 - Math.min(1, starters / counted.total), h); // der Partner hält mindestens einen Starter, den er mir gibt
+      }
+    }
+    const free = playableCards(state, partner, state.pegs);
+    const blocked = home && pOut > 0 ? playableCards(state, partner, pegsAfterPlay(state.pegs, layout, { card: 'K', moves: [{ t: 'start', peg: home.id }] })) : free;
+    playable = new Map<Card, number>();
+    free.forEach((ok, c) => playable!.set(c, (1 - pOut) * (ok ? 1 : 0) + pOut * (blocked.get(c) ? 1 : 0)));
     let dead = 0;
-    counted.unseen.forEach((n, c) => {
-      if (!playable!.get(c)) dead += n;
-    });
+    counted.unseen.forEach((n, c) => (dead += n * (1 - playable!.get(c)!)));
     dumpCards = h * Math.pow(Math.min(1, dead / counted.total), Math.max(0, h - 1));
   }
 
@@ -880,8 +888,11 @@ function cardForPartner(state: GameState, layout: Layout, player: number, hand: 
     if (isStarter(c) && needStarter && myStarters < 2 && (keepLastStarter || !mustHelp)) continue; // sonst komme ich selbst nicht mehr raus
     let value = KEEP_VALUE[c];
     if (isStarter(c) && partnerHome > 0) value = partnerOut === 0 ? STARTER_GIFT[c]! : value + 20;
-    if (playable?.get(c)) value += giftPlayable * dumpCards;
-    else if (playable && !isStarter(c)) value -= giftPlayable * UNPLAYABLE_GIFT; // eine Karte, die der Partner nicht spielen kann, ist verschenkt
+    if (playable) {
+      const p = playable.get(c)!;
+      value += giftPlayable * dumpCards * p;
+      if (!isStarter(c)) value -= giftPlayable * UNPLAYABLE_GIFT * (1 - p); // eine Karte, die der Partner nicht spielen kann, ist verschenkt
+    }
     if (giftTactic > 0) value += giftTactic * captureGain(state, layout, player, layout.giveTo[player]!, c);
     if (value > bestValue) {
       bestValue = value;
