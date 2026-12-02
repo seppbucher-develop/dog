@@ -14,6 +14,8 @@ export const BOT_LEVEL_LABELS: Record<BotLevel, string> = {
 };
 
 export interface LevelParams {
+  /** Vorausschau: Gegner erkennen Zwei-Karten-Gewinne (Standard: an; false = alte einfache Gegnerstrategie, für Stärkevergleiche) */
+  winAware?: boolean;
   /** Zufälliger legaler Zug */
   random: boolean;
   /** Zufallsrauschen auf die Bewertung (größer = ungenauer) */
@@ -703,7 +705,7 @@ function lookaheadValues(state: GameState, layout: Layout, player: number, cands
         const offset = (cur.current - player + n) % n;
         if (offset <= prevOffset) break;
         prevOffset = offset;
-        cur = applyAction(cur, lookaheadOpponentAction(cur, layout, player, rand), true);
+        cur = applyAction(cur, params.winAware === false ? chooseAction(cur, cur.current, LOOKAHEAD_OPPONENT, rand) : lookaheadOpponentAction(cur, layout, player, rand), true);
       }
       totals[c]! += valueOf(cur);
     }
