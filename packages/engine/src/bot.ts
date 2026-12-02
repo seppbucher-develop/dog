@@ -46,6 +46,8 @@ export interface LevelParams {
   giftPlayable?: number;
   /** Teamspiel, Kartentausch: Gewicht des Schlag- und Tauschgewinns, den der Partner mit der Karte gegen gegnerische Kugeln erzielen könnte (je Wertpunkt) */
   giftTactic?: number;
+  /** Teamspiel, Kartentausch: eigene Sperre auf dem Startfeld mitrechnen (mit eigenem oder vom Partner erwartetem Starter) und unspielbare Karten abwerten; false = altes Verhalten */
+  giftBlock?: boolean;
   /** Teamspiel, Kartentausch: den einzigen eigenen Starter auch dann behalten, wenn der Partner sonst seine ganze Hand abwerfen müsste (sonst wirft stattdessen man selbst ab) */
   keepLastStarter?: boolean;
   /** Gewicht der Hausprüfung beim Rückwärtsziehen über das Startfeld: Der Sprung zählt nur, soweit die Kugel danach ins Haus kommt */
@@ -62,7 +64,7 @@ export const LEVEL_PARAMS: Record<BotLevel, LevelParams> = {
   beginner: { random: true, noise: 0, threat: 0, cardCost: 0, teamwork: false },
   intermediate: { random: false, noise: 90, threat: 0, cardCost: 0, teamwork: false },
   advanced: { random: false, noise: 25, threat: 0.12, cardCost: 0.5, teamwork: false },
-  expert: { random: false, noise: 0, threat: 0.2, cardCost: 1, teamwork: true, risk: 1.5, steal: 60, friendlyFire: 500, lookahead: { k: 4, samples: 16, weight: 0.6 }, forceDump: 60, giftPlayable: 50, giftTactic: 0.3, keepLastStarter: true, wrapFinish: 1, blockade: 150, retreat: 20 },
+  expert: { random: false, noise: 0, threat: 0.2, cardCost: 1, teamwork: true, risk: 1.5, steal: 60, friendlyFire: 500, lookahead: { k: 4, samples: 16, weight: 0.6 }, forceDump: 60, giftPlayable: 50, giftTactic: 0.3, keepLastStarter: true, giftBlock: true, wrapFinish: 1, blockade: 150, retreat: 20 },
 };
 
 /** Zufallsquelle für Bots aus einem Seed (deterministisch, unabhängig vom Spielzustand). */
@@ -829,7 +831,7 @@ const UNPLAYABLE_GIFT = 0.5;
  * Nie eine Karte, ohne die man sich selbst blockiert (Starterkarte nur abgeben, wenn man schon eine Kugel auf dem
  * Ring hat oder noch eine weitere Starterkarte behält).
  */
-function cardForPartner(state: GameState, layout: Layout, player: number, hand: Card[], giftPlayable = 0, giftTactic = 0, keepLastStarter = false, keep: ReadonlySet<Card> = new Set()): Card | undefined {
+function cardForPartner(state: GameState, layout: Layout, player: number, hand: Card[], giftPlayable = 0, giftTactic = 0, keepLastStarter = false, keep: ReadonlySet<Card> = new Set(), giftBlock = false): Card | undefined {
   const pegsOf = (who: number) => state.pegs.filter((p) => controlledColors(state, layout, who).includes(p.color));
   const partnerPegs = pegsOf(layout.giveTo[player]!);
   const partnerHome = partnerPegs.filter((p) => p.pos.t === 'home').length;
@@ -861,7 +863,7 @@ function cardForPartner(state: GameState, layout: Layout, player: number, hand: 
     const h = state.hands[partner]!.length;
     const counted = buildRisk(state, layout, player, 0);
     // Komme ich selbst heraus (eigene Starterkarte, sonst vielleicht eine vom Partner), sperrt meine Kugel auf dem Startfeld dem Partner den Weg
-    const home = !myPegs.some((p) => p.pos.t === 'ring' && p.pos.f === startField(p.color)) ? myPegs.find((p) => p.pos.t === 'home') : undefined;
+    const home = giftBlock && !myPegs.some((p) => p.pos.t === 'ring' && p.pos.f === startField(p.color)) ? myPegs.find((p) => p.pos.t === 'home') : undefined;
     let pOut = 0;
     if (home) {
       if (myStarters > 0) pOut = 1;
@@ -891,7 +893,7 @@ function cardForPartner(state: GameState, layout: Layout, player: number, hand: 
     if (playable) {
       const p = playable.get(c)!;
       value += giftPlayable * dumpCards * p;
-      if (!isStarter(c)) value -= giftPlayable * UNPLAYABLE_GIFT * (1 - p); // eine Karte, die der Partner nicht spielen kann, ist verschenkt
+      if (giftBlock && !isStarter(c)) value -= giftPlayable * UNPLAYABLE_GIFT * (1 - p); // eine Karte, die der Partner nicht spielen kann, ist verschenkt
     }
     if (giftTactic > 0) value += giftTactic * captureGain(state, layout, player, layout.giveTo[player]!, c);
     if (value > bestValue) {
@@ -951,7 +953,7 @@ export function chooseExchange(state: GameState, player: number, level: BotLevel
     // Sind alle Karten Hauskarten, bleiben nur die Gewinnkarten bei mir (sind auch alle gewinnend, gebe ich eine ab: die übrigen gewinnen ebenfalls)
     const keep = hand.some((c) => !house.has(c)) ? house : hand.some((c) => !win.has(c)) ? win : new Set<Card>();
     card = sorted.find((c) => !keep.has(c)) ?? sorted[0]!; // die unwichtigste Karte
-    if (params.teamwork && helps) card = cardForPartner(state, layout, player, hand, params.giftPlayable, params.giftTactic, params.keepLastStarter, keep) ?? card;
+    if (params.teamwork && helps) card = cardForPartner(state, layout, player, hand, params.giftPlayable, params.giftTactic, params.keepLastStarter, keep, params.giftBlock) ?? card;
     if (helps && keepsStarterAndGivesJoker(state, layout, player, hand)) card = 'JOKER';
   }
   return { t: 'exchange', player, card };
