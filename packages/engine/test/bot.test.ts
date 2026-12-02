@@ -132,6 +132,23 @@ describe('Kartentausch mit Sperre', () => {
   });
 });
 
+describe('Kartentausch mit eigener Sperre auf dem Startfeld', () => {
+  // Gelb (Spieler 2) hat beide Restkugeln im Heim und einen König: seine Kugel steht danach auf Feld 32 und sperrt Rot (Kugel auf Feld 24)
+  const setup = () =>
+    scenario(
+      { players: 4 },
+      {
+        pegs: { [peg(0, 0)]: fin(1), [peg(0, 1)]: fin(3), [peg(0, 2)]: ring(24), [peg(2, 0)]: fin(2), [peg(2, 1)]: fin(0) },
+        hands: [['9', '10', 'K', 'Q'], ['A'], ['K', '3', '6', 'Q'], ['A']],
+        current: 2,
+      },
+    );
+
+  it('Gibt dem Partner eine kleine Karte, die er vor der Sperre noch spielen kann, statt der gesperrten Dame', () => {
+    expect(chooseExchange(setup(), 2, 'expert', makeRand(1)).card).toBe('6');
+  });
+});
+
 describe('Kartentausch mit Schlag', () => {
   // Partner (Spieler 2) hat eine freie Fahrt; eine gegnerische Kugel (Farbe 1) steht 5 Felder vor ihm kurz vor ihrem Haus
   const setup = () =>

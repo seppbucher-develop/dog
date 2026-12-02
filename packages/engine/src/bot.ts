@@ -821,6 +821,9 @@ export function chooseAction(
 /** Beim Kartentausch an den Partner: Wert einer Starterkarte, wenn er noch keine Kugel draußen hat (König zuerst, Joker zuletzt). */
 const STARTER_GIFT: Record<string, number> = { K: 200, A: 195, JOKER: 190 };
 
+/** Beim Tausch an den Partner: Abzug (Anteil von `giftPlayable`) für eine Nichtstarter-Karte, die er in der erwarteten Stellung nicht spielen kann. */
+const UNPLAYABLE_GIFT = 0.5;
+
 /**
  * Die Karte, die dem Partner am meisten hilft: bei lauter Kugeln im Heim eine Starterkarte, sonst die stärkste Karte.
  * Nie eine Karte, ohne die man sich selbst blockiert (Starterkarte nur abgeben, wenn man schon eine Kugel auf dem
@@ -857,7 +860,11 @@ function cardForPartner(state: GameState, layout: Layout, player: number, hand: 
     const partner = layout.giveTo[player]!;
     const h = state.hands[partner]!.length;
     const counted = buildRisk(state, layout, player, 0);
-    playable = playableCards(state, partner, state.pegs);
+    // Habe ich eine Starterkarte und eine Kugel im Heim, komme ich selbst heraus: meine Kugel auf dem Startfeld sperrt dann dem Partner den Weg
+    let pegs = state.pegs;
+    const home = myStarters > 0 && !myPegs.some((p) => p.pos.t === 'ring' && p.pos.f === startField(p.color)) ? myPegs.find((p) => p.pos.t === 'home') : undefined;
+    if (home) pegs = pegsAfterPlay(pegs, layout, { card: 'K', moves: [{ t: 'start', peg: home.id }] });
+    playable = playableCards(state, partner, pegs);
     let dead = 0;
     counted.unseen.forEach((n, c) => {
       if (!playable!.get(c)) dead += n;
@@ -874,6 +881,7 @@ function cardForPartner(state: GameState, layout: Layout, player: number, hand: 
     let value = KEEP_VALUE[c];
     if (isStarter(c) && partnerHome > 0) value = partnerOut === 0 ? STARTER_GIFT[c]! : value + 20;
     if (playable?.get(c)) value += giftPlayable * dumpCards;
+    else if (playable && !isStarter(c)) value -= giftPlayable * UNPLAYABLE_GIFT; // eine Karte, die der Partner nicht spielen kann, ist verschenkt
     if (giftTactic > 0) value += giftTactic * captureGain(state, layout, player, layout.giveTo[player]!, c);
     if (value > bestValue) {
       bestValue = value;
