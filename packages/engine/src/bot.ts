@@ -608,6 +608,39 @@ const BLOCKADE_RETREAT_FACTOR = 0.25;
 const LOOKAHEAD_OPPONENT: LevelParams = { random: false, noise: 0, threat: 0.12, cardCost: 0.5, teamwork: false, fast: true };
 
 /**
+ * Zug eines Gegners in der Vorausschau. Steht sein Team kurz vor dem Sieg, sucht er (mit den gezogenen Händen) einen Zug, nach dem
+ * er selbst oder ein Mitspieler, der vor mir dran ist, das Spiel gewinnen kann. Sonst die einfache Gegnerstrategie: sie würde sonst
+ * eine Karte für einen Tausch oder Schlag auf eine ungeschützte Kugel von mir verschwenden und so den Sieg verschieben.
+ */
+function lookaheadOpponentAction(state: GameState, layout: Layout, player: number, rand: () => number): Extract<Action, { t: 'play' }> {
+  const seat = state.current;
+  const n = state.config.players;
+  const team = layout.teamList[layout.teamOf[seat]!]!;
+  const colors = team.flatMap((q) => layout.colorsOf[q]!);
+  const open = state.pegs.filter((p) => colors.includes(p.color) && p.pos.t !== 'fin').length;
+  if (layout.teams && open <= 2) {
+    const offset = (q: number) => (q - player + n) % n;
+    const mates = team.filter((q) => q !== seat && offset(q) > offset(seat) && state.hands[q]!.length > 0);
+    const mk = (pl: number, play: Play): Extract<Action, { t: 'play' }> => {
+      const a: Extract<Action, { t: 'play' }> = { t: 'play', player: pl, card: play.card, moves: play.moves };
+      if (play.as !== undefined) a.as = play.as;
+      return a;
+    };
+    for (const play of legalPlays(state, seat, true)) {
+      const act = mk(seat, play);
+      const next = applyAction(state, act, true);
+      if (next.winners?.some((w) => layout.teamOf[w] === layout.teamOf[seat])) return act;
+      for (const q of mates) {
+        if (next.phase !== 'playing') break;
+        const probe = { ...next, current: q };
+        if (winningPlay(probe, layout, q, legalPlays(probe, q, true))) return act;
+      }
+    }
+  }
+  return chooseAction(state, seat, LOOKAHEAD_OPPONENT, rand);
+}
+
+/**
  * Vorausschau: für jeden Kandidaten werden mehrere mögliche Gegnerhände gezogen (aus den unbekannten Karten), der Zug
  * gespielt, die Gegner antworten mit einfacher Strategie, dann zieht der Bot seinen besten Folgezug. Mittelwert der
  * Bewertung der Stellung danach (gleiche Stichproben für alle Kandidaten).
@@ -670,7 +703,7 @@ function lookaheadValues(state: GameState, layout: Layout, player: number, cands
         const offset = (cur.current - player + n) % n;
         if (offset <= prevOffset) break;
         prevOffset = offset;
-        cur = applyAction(cur, chooseAction(cur, cur.current, LOOKAHEAD_OPPONENT, rand), true);
+        cur = applyAction(cur, lookaheadOpponentAction(cur, layout, player, rand), true);
       }
       totals[c]! += valueOf(cur);
     }
