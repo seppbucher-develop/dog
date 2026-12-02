@@ -662,7 +662,14 @@ function lookaheadValues(state: GameState, layout: Layout, player: number, cands
       const first: Extract<Action, { t: 'play' }> = { t: 'play', player, card: play.card, moves: play.moves };
       if (play.as !== undefined) first.as = play.as;
       cur = applyAction(cur, first, true);
-      for (let step = 0; step < 2 * n && cur.phase === 'playing' && cur.current !== player; step++) {
+      // Gleicher Horizont für alle Kandidaten: nur die Gegner, die vor meinem nächsten Platz in der Zugfolge dran sind. Ist der Bot
+      // fertig (alle Kugeln im Haus), wird sein Zug automatisch übersprungen; ohne diese Grenze liefen die Gegner dann eine ganze
+      // Runde weiter und der Zug ins Haus würde zu Unrecht bestraft.
+      let prevOffset = 0;
+      while (cur.phase === 'playing') {
+        const offset = (cur.current - player + n) % n;
+        if (offset <= prevOffset) break;
+        prevOffset = offset;
         cur = applyAction(cur, chooseAction(cur, cur.current, LOOKAHEAD_OPPONENT, rand), true);
       }
       totals[c]! += valueOf(cur);
