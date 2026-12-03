@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction, BOT_LEVELS, chooseAction, evaluate, type Card, chooseDraw, chooseExchange, createGame, layoutFor, legalPlays, LEVEL_PARAMS, makeRand, type BotLevel, type GameConfig, type GivenCard, type PlayTrace } from '../src';
-import { fin, peg, ring, scenario } from './helpers';
+import { fin, peg, ring, scenario, start } from './helpers';
 
 /** Experte ohne Vorausschau: prüft die Ein-Zug-Regeln zum Kartentausch isoliert (die Vorausschau bewertet solche Stellungen eigenständig). */
 const EXPERT_1PLY = { ...LEVEL_PARAMS.expert, lookahead: undefined, blockade: undefined };
@@ -210,6 +210,19 @@ describe('Bots', () => {
       expect(back(['4', '3', '9'])).toBe(true); // 3 reicht (Hausplatz 1)
       expect(back(['4', '2', '2'])).toBe(true); // Kombination: 2 + 2 = 4 → Hausplatz 2
     });
+  });
+
+  it('4 rückwärts vom Startfeld, wenn die Restkarten die Kugel genau aufs Startfeld zurückbringen (Log Zug 133)', () => {
+    // Gelb: Hausplätze 2 und 3 besetzt, Kugel auf dem Startfeld, Hand 4 4 8. Mit 4 zurück, 4 vor (oder -4, -4, +8) steht die Kugel
+    // mit Runden-Flag auf dem Startfeld, statt mit +4, +4, +8 noch 48 Felder vom Haus entfernt zu sein.
+    const pegs = { [peg(2, 0)]: fin(3), [peg(2, 1)]: fin(2), [peg(2, 2)]: ring(start(2)), [peg(1, 0)]: ring(14), [peg(3, 0)]: ring(41) };
+    const s = scenario({ players: 4 }, { pegs, hands: [['5'], ['2', '10', 'J'], ['4', '4', '8'], ['8', '8', '4']], current: 2 });
+    const trace: PlayTrace[] = [];
+    const a = chooseAction(s, 2, 'expert', makeRand(1), trace);
+    expect(a.card).toBe('4');
+    expect((a.moves[0] as { steps: number }).steps).toBe(-4);
+    const back = trace.find((t) => t.play.card === '4' && t.play.moves.some((m) => m.t === 'move' && m.steps < 0))!;
+    expect(back.terms['Rückwärts über Start'] ?? 0).toBe(0);
   });
 
   it('Joker als 4 vom Startfeld zurück nur, wenn die Einfahrt ins Haus frei ist', () => {
