@@ -290,7 +290,7 @@ describe('Bots', () => {
     expect(chooseExchange(s, 0, 'expert', makeRand(1)).card).toBe('A');
   });
 
-  it('Ist der Empfänger fertig und spielt als Erster für mich, gibt der Bot ihm den einzigen Starter nur ohne keepLastStarter', () => {
+  it('Ist der Empfänger fertig und spielt als Erster für mich, gibt der Bot ihm den einzigen Starter, wenn der Empfänger für ihn herauskommt', () => {
     const s = createGame({ players: 4 }, 5);
     for (let i = 0; i < 4; i++) s.pegs.find((p) => p.id === peg(0, i))!.pos = fin(i); // Spieler 0 ist fertig und spielt für Spieler 2
     s.current = 0;
@@ -298,7 +298,7 @@ describe('Bots', () => {
     s.hands[0] = ['2', '3', '4', '5', '6', '9']; // kein Starter: würde alles abwerfen
     const without = { ...LEVEL_PARAMS.expert, keepLastStarter: false };
     expect(chooseExchange(s, 2, without, makeRand(1)).card).toBe('K');
-    expect(chooseExchange(s, 2, 'expert', makeRand(1)).card).not.toBe('K'); // Standard: den einzigen Starter behält er trotzdem
+    expect(chooseExchange(s, 2, 'expert', makeRand(1)).card).toBe('K'); // der fertige Partner spielt zuerst und kommt für ihn heraus
     s.current = 2; // Spieler 2 spielt zuerst: den einzigen Starter behält er in beiden Fällen
     expect(chooseExchange(s, 2, without, makeRand(1)).card).not.toBe('K');
     expect(chooseExchange(s, 2, 'expert', makeRand(1)).card).not.toBe('K');
@@ -639,5 +639,20 @@ describe('Kartentausch ohne eigenen Starter', () => {
       },
     );
     expect(chooseExchange(s, 2, 'expert', makeRand(1)).card).toBe('6');
+  });
+});
+
+describe('Kartentausch, wenn der Partner für mich mitspielt', () => {
+  // Rot (Spieler 0) ist fertig und spielt für Gelb mit; Gelb hat nur noch eine Kugel im Heim und genau einen Starter
+  it('Gibt den einzigen Starter dem fertigen Partner, der für ihn herauskommt', () => {
+    const s = scenario(
+      { players: 4 },
+      {
+        pegs: { [peg(0, 0)]: fin(3), [peg(0, 1)]: fin(0), [peg(0, 2)]: fin(2), [peg(0, 3)]: fin(1), [peg(2, 0)]: fin(3), [peg(2, 1)]: fin(2), [peg(2, 2)]: fin(1) },
+        hands: [['4', '4', '4'], ['A'], ['A', '8', 'J'], ['A']],
+        current: 0,
+      },
+    );
+    expect(chooseExchange(s, 2, 'expert', makeRand(1)).card).toBe('A');
   });
 });

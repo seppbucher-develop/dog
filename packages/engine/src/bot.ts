@@ -839,17 +839,15 @@ function cardForPartner(state: GameState, layout: Layout, player: number, hand: 
   const partnerHome = partnerPegs.filter((p) => p.pos.t === 'home').length;
   const partnerOut = partnerPegs.filter((p) => p.pos.t === 'ring').length;
   const myPegs = pegsOf(player);
-  const needStarter = myPegs.some((p) => p.pos.t === 'home') && !myPegs.some((p) => p.pos.t === 'ring');
+  // Spielt der Empfänger vor mir und für mich mit (weil er fertig ist), kommen meine Kugeln mit dem Starter heraus, den ich ihm gebe
+  const receiverPlaysForMe = playsFor(state, layout, layout.giveTo[player]!, player) && firstPlayerOfTeam(state, layout, player) === layout.giveTo[player];
+  const needStarter = myPegs.some((p) => p.pos.t === 'home') && !myPegs.some((p) => p.pos.t === 'ring') && !receiverPlaysForMe;
   const myStarters = hand.filter(isStarter).length;
 
   // Wer vom Team spielt in dieser Runde als Erster? Ist das der Empfänger (z. B. weil er fertig ist und für mich mitspielt) und
   // hat er keine spielbare Karte, würde er seine ganze Hand abwerfen: dann nur Karten geben, die er spielen kann (Starter eingeschlossen)
   const receiver = layout.giveTo[player]!;
-  let firstOfTeam: number | undefined;
-  for (let i = 0; i < state.config.players && firstOfTeam === undefined; i++) {
-    const q = (state.current + i) % state.config.players;
-    if (layout.teamOf[q] === layout.teamOf[player] && state.hands[q]!.length > 0) firstOfTeam = q;
-  }
+  const firstOfTeam = firstPlayerOfTeam(state, layout, player);
   let mustHelp: Map<Card, boolean> | undefined;
   if (firstOfTeam === receiver && receiver !== player) {
     const map = playableCards(state, receiver, state.pegs);
@@ -906,11 +904,26 @@ function cardForPartner(state: GameState, layout: Layout, player: number, hand: 
   return best;
 }
 
+/** Wer vom Team von `player` spielt in dieser Runde als Erster (ein fertiger Spieler spielt für den Partner mit)? */
+function firstPlayerOfTeam(state: GameState, layout: Layout, player: number): number | undefined {
+  for (let i = 0; i < state.config.players; i++) {
+    const q = (state.current + i) % state.config.players;
+    if (layout.teamOf[q] === layout.teamOf[player] && state.hands[q]!.length > 0) return q;
+  }
+  return undefined;
+}
+
+/** Spielt `who` (weil er fertig ist) auch die Kugeln von `player`, obwohl er nicht `player` ist? */
+function playsFor(state: GameState, layout: Layout, who: number, player: number): boolean {
+  return who !== player && layout.colorsOf[player]!.some((c) => controlledColors(state, layout, who).includes(c));
+}
+
 /**
  * Hat der Bot keine Kugel im Spiel (alle noch im Heim) und neben einem König oder Ass einen Joker, behält er die
  * Starterkarte, um selbst herauszukommen, und gibt den Joker dem Partner.
  */
 function keepsStarterAndGivesJoker(state: GameState, layout: Layout, player: number, hand: Card[]): boolean {
+  if (playsFor(state, layout, layout.giveTo[player]!, player) && firstPlayerOfTeam(state, layout, player) === layout.giveTo[player]) return false; // der Empfänger spielt für mich: er soll den Starter bekommen
   const mine = state.pegs.filter((p) => controlledColors(state, layout, player).includes(p.color));
   const noneInPlay = mine.some((p) => p.pos.t === 'home') && !mine.some((p) => p.pos.t === 'ring');
   return noneInPlay && hand.includes('JOKER') && (hand.includes('K') || hand.includes('A'));
