@@ -574,6 +574,9 @@ function relievedByKnownCard(state: GameState, layout: Layout, player: number, a
  * Eigene Kugel auf dem Startfeld des Partners: Der Partner kann dort keine Kugel herausbringen (Partnerkugeln werden nicht geschlagen),
  * solange sie steht. Voll gewertet bei bekannter Starterkarte (A, K, Joker) des Partners, sonst mit der Wahrscheinlichkeit aus der Kartenzählung.
  */
+/** Sicher bekannte Starterkarte des Partners: die Blockade kostet ihm einen sicheren Start, doppelt so schwer wie eine nur vermutete */
+const KNOWN_STARTER_FACTOR = 2;
+
 function partnerStartBlock(state: GameState, layout: Layout, player: number, after: Peg[], risk: RiskModel, heldBy?: { partner: number; card: Card }): number {
   let worst = 0;
   const starters = risk.unseen.get('A')! + risk.unseen.get('K')! + risk.unseen.get('JOKER')!;
@@ -586,7 +589,7 @@ function partnerStartBlock(state: GameState, layout: Layout, player: number, aft
         const h = state.hands[q]!.length;
         if (h === 0) continue;
         const known = heldBy && heldBy.partner === q ? heldBy.card : undefined;
-        const prob = known !== undefined && isStarter(known) ? 1 : 1 - Math.pow(1 - Math.min(1, starters / risk.total), known !== undefined ? h - 1 : h);
+        const prob = known !== undefined && isStarter(known) ? KNOWN_STARTER_FACTOR : 1 - Math.pow(1 - Math.min(1, starters / risk.total), known !== undefined ? h - 1 : h);
         worst = Math.max(worst, prob);
       }
     }
