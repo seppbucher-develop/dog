@@ -425,12 +425,6 @@ function GameInner({ lobby, view: live }: { lobby: LobbyView; view: GameView }) 
             </div>
           </div>
         )}
-        {!live.review && canReview(lobby.you.name) && (live.recorded ?? 0) > 0 && (
-          <div className="card review">
-            <button onClick={() => net.send({ t: 'review', index: live.recorded! - 1 })}>◀ Aufzeichnung ansehen ({live.recorded} Aktionen)</button>
-            <button onClick={() => net.send({ t: 'export' })}>Log exportieren</button>
-          </div>
-        )}
         <div className="card status" aria-live="polite">
           <div className="controls">
           {myTurn && sel.card === 'JOKER' && (
@@ -495,6 +489,12 @@ function GameInner({ lobby, view: live }: { lobby: LobbyView; view: GameView }) 
             </p>
           )}
         </div>
+        {!live.review && canReview(lobby.you.name) && (live.recorded ?? 0) > 0 && (
+          <div className="card review">
+            <button onClick={() => net.send({ t: 'review', index: live.recorded! - 1 })}>◀ Aufzeichnung ansehen ({live.recorded} Aktionen)</button>
+            <button onClick={() => net.send({ t: 'export' })}>Log exportieren</button>
+          </div>
+        )}
 
         <div className="card">
           <div className="row between">
