@@ -56,6 +56,8 @@ export interface LevelParams {
   wrapFinish?: number;
   /** Teamspiel: Abzug für eine Teamkugel vor dem Startfeld eines Spielers mit Heimkugeln, der sie sperren könnte (je Wahrscheinlichkeit) */
   blockade?: number;
+  /** Teamspiel: Abzug für eine eigene Kugel auf dem Startfeld des Partners, solange dieser Heimkugeln hat (sie kann nicht herauskommen, bis die Kugel weiterzieht) */
+  partnerStart?: number;
   /** Abzug je Lücke im Zielhaus (Standard HOUSE_GAP_PENALTY) */
   gap?: number;
   /** Kleiner Abzug für einen Rückwärtszug (4), der weder schlägt noch ins Haus führt: bei fast gleichen Zügen soll nicht der Zufall zurückgehen */
@@ -66,7 +68,7 @@ export const LEVEL_PARAMS: Record<BotLevel, LevelParams> = {
   beginner: { random: true, noise: 0, threat: 0, cardCost: 0, teamwork: false },
   intermediate: { random: false, noise: 90, threat: 0, cardCost: 0, teamwork: false },
   advanced: { random: false, noise: 25, threat: 0.12, cardCost: 0.5, teamwork: false },
-  expert: { random: false, noise: 0, threat: 0.2, cardCost: 1, teamwork: true, risk: 1.5, steal: 60, friendlyFire: 500, lookahead: { k: 4, samples: 16, weight: 0.6 }, forceDump: 60, giftPlayable: 50, giftTactic: 0.3, keepLastStarter: true, giftBlock: true, wrapFinish: 1, blockade: 150, retreat: 20 },
+  expert: { random: false, noise: 0, threat: 0.2, cardCost: 1, teamwork: true, risk: 1.5, steal: 60, friendlyFire: 500, lookahead: { k: 4, samples: 16, weight: 0.6 }, forceDump: 60, giftPlayable: 50, giftTactic: 0.3, keepLastStarter: true, giftBlock: true, wrapFinish: 1, blockade: 150, partnerStart: 150, retreat: 20 },
 };
 
 /** Zufallsquelle für Bots aus einem Seed (deterministisch, unabhängig vom Spielzustand). */
@@ -568,6 +570,30 @@ function relievedByKnownCard(state: GameState, layout: Layout, player: number, a
   return playableCards(state, heldBy.partner, after).get(heldBy.card) === true;
 }
 
+/**
+ * Eigene Kugel auf dem Startfeld des Partners: Der Partner kann dort keine Kugel herausbringen (Partnerkugeln werden nicht geschlagen),
+ * solange sie steht. Voll gewertet bei bekannter Starterkarte (A, K, Joker) des Partners, sonst mit der Wahrscheinlichkeit aus der Kartenzählung.
+ */
+function partnerStartBlock(state: GameState, layout: Layout, player: number, after: Peg[], risk: RiskModel, heldBy?: { partner: number; card: Card }): number {
+  let worst = 0;
+  const starters = risk.unseen.get('A')! + risk.unseen.get('K')! + risk.unseen.get('JOKER')!;
+  for (const p of after) {
+    if (p.pos.t !== 'ring' || ownerOfColor(layout, p.color) !== player) continue;
+    for (let q = 0; q < state.config.players; q++) {
+      if (q === player || layout.teamOf[q] !== layout.teamOf[player]) continue;
+      for (const c of layout.colorsOf[q]!) {
+        if (p.pos.f !== startField(c) || !after.some((o) => o.color === c && o.pos.t === 'home')) continue;
+        const h = state.hands[q]!.length;
+        if (h === 0) continue;
+        const known = heldBy && heldBy.partner === q ? heldBy.card : undefined;
+        const prob = known !== undefined && isStarter(known) ? 1 : 1 - Math.pow(1 - Math.min(1, starters / risk.total), known !== undefined ? h - 1 : h);
+        worst = Math.max(worst, prob);
+      }
+    }
+  }
+  return worst;
+}
+
 /** Grundgewicht, mit dem die Sperre des Partners durch die eigene frisch gestartete Kugel zählt (der Partner hat oft andere Karten) */
 const SELF_BLOCK_BASE = 0.5;
 
@@ -791,6 +817,7 @@ export function chooseAction(
       if (params.wrapFinish) add('Rückwärts über Start', -params.wrapFinish * wrapPenalty(state, layout, player, play, after, () => (wrapRisk ??= buildRisk(state, layout, player, 0))));
       if (params.retreat && play.moves.some((m) => m.t === 'move' && m.steps < 0) && !entersHouse(state.pegs, after) && !capturesEnemy(state.pegs, after, teamColors(layout, player))) add('Rückzug', -params.retreat);
       if (counted && params.blockade) add('Sperrgefahr', -params.blockade * blockadeRisk(state, layout, player, after, counted, known.heldBy, restHand(state.hands[player]!, play.card)));
+      if (counted && params.partnerStart) add('Auf Partner-Start', -params.partnerStart * partnerStartBlock(state, layout, player, after, counted, known.heldBy));
       if (counted && params.blockade) add('Sperre für Partner', -params.blockade * selfBlockRisk(state, layout, player, state.pegs, after, known.heldBy));
       if (counted) add('eigener Abwurf', -params.forceDump! * ownDump(state, layout, player, after, restHand(state.hands[player]!, play.card)));
       if (counted) add('erzwungene Abwürfe', params.forceDump! * dumpBalance(state, layout, player, after, counted, known.heldBy));
