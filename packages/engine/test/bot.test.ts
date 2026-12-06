@@ -385,6 +385,22 @@ describe('Bots', () => {
     expect(slots).toEqual([2, 3]);
   });
 
+  it('Experte rückt mit der 7 im Haus auf und fährt die Ringkugel ein, statt drei offene Schritte zu hinterlassen', () => {
+    // Haus: Plätze 1 und 2 belegt, Platz 3 frei; Kugel 4 Felder vor dem Haus. 7 = 5 ins Haus (Platz 0) + 1 + 1 zum Aufrücken
+    const s = scenario(
+      { players: 4 },
+      {
+        pegs: { [peg(2, 0)]: fin(2), [peg(2, 1)]: fin(1), [peg(2, 2)]: ring(36), [peg(2, 3)]: ring(32 + 60) },
+        hands: [['A'], ['A'], ['7'], ['A']],
+        current: 2,
+      },
+    );
+    const a = chooseAction(s, 2, 'expert', makeRand(1));
+    const after = applyAction(s, a);
+    const slots = after.pegs.filter((p) => p.color === 2 && p.pos.t === 'fin').map((p) => (p.pos as { s: number }).s).sort();
+    expect(slots).toEqual([0, 2, 3]);
+  });
+
   it('Experte kommt mit dem Ass heraus, statt es im Haus zu verbrauchen und die Restkarten abzuwerfen', () => {
     // Grün: Plätze 2 und 3 belegt, Kugel auf Platz 0, letzte Kugel im Heim; Rest 3 und 10 wären ohne Ringkugel unspielbar
     const s = scenario(
