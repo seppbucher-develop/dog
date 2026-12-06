@@ -250,6 +250,20 @@ function finishGaps(pegs: Peg[], p: Peg): number {
   return gaps;
 }
 
+/**
+ * Abzug je freiem Platz am hinteren Ende des Zielhauses, den eine Hauskugel noch aufrücken muss (Plätze 0..2 belegt, Platz 3 frei: drei Schritte offen).
+ * Ohne ihn wäre der halb aufgeräumte Zustand (Lücke, aber nur ein Schritt offen) schlechter als der unaufgeräumte, und die 7 räumte nicht auf.
+ */
+const HOUSE_END_PENALTY = 30;
+
+function finishEndSteps(pegs: Peg[], p: Peg): number {
+  if (p.pos.t !== 'fin') return 0;
+  const taken = (s: number) => pegs.some((q) => q.color === p.color && q.pos.t === 'fin' && q.pos.s === s);
+  let n = 0;
+  for (let s = FINISH_SLOTS - 1; s > p.pos.s && !taken(s); s--) n++;
+  return n;
+}
+
 /** Bewertung einer Stellung aus Sicht des Spielers (höher = besser). */
 export function evaluate(pegs: Peg[], layout: Layout, player: number, threatWeight: number, enemyWeight = 0.5, risk?: RiskModel, blockWeight = 0, gapPenalty = HOUSE_GAP_PENALTY): number {
   const friendly = teamColors(layout, player);
@@ -257,7 +271,7 @@ export function evaluate(pegs: Peg[], layout: Layout, player: number, threatWeig
   for (const p of pegs) {
     const v = pegValue(layout, p);
     if (friendly.includes(p.color)) {
-      score += v - gapPenalty * finishGaps(pegs, p);
+      score += v - gapPenalty * finishGaps(pegs, p) - HOUSE_END_PENALTY * finishEndSteps(pegs, p);
       if (risk && p.pos.t === 'ring' && v > 0) score -= risk.weight * v * captureProb(pegs, layout, p, friendly, risk);
       else if (threatWeight > 0 && p.pos.t === 'ring' && v > 0) score -= threatWeight * v * Math.min(2, threatCount(pegs, layout, p, friendly));
     } else {
