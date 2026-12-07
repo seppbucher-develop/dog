@@ -54,7 +54,8 @@ export function Help({ isHost, onClose }: { isHost: boolean; onClose: () => void
           <li><b>2</b> 2 Felder; bei 2, 3 und 5 Spielern alternativ blind eine Karte eines Gegners ziehen</li>
           <li><b>3, 5, 6, 8, 9, 10</b> so viele Felder vorwärts</li>
         </ul>
-        <p>Pro Runde gibt es 6, 5, 4, 3, 2 Karten. Wer nicht ziehen kann, wirft alle Karten ab. Auf Gegner (auch eigene Kugeln) darf man schlagen; die geschlagene Kugel geht zurück. Eine Kugel, die gerade herausgekommen ist, blockiert auf dem Startfeld das Überspringen.</p>
+        <p>Pro Runde gibt es 6, 5, 4, 3, 2 Karten. Wer nicht ziehen kann, wirft alle Karten ab. Auf Gegner (auch eigene Kugeln) darf man schlagen; die geschlagene Kugel geht zurück.</p>
+        <p>Am Startfeld: 🔒 frisch herausgekommen (sperrt, muss erst eine Runde laufen) · 🏠 Runde gelaufen (sperrt nicht, kann geschlagen werden, darf ins Zielhaus)</p>
 
         <h3>Im Spiel</h3>
         <ul>
