@@ -197,6 +197,8 @@ input.code { text-transform: uppercase; letter-spacing: 0.2em; font-weight: 700;
 
 .topbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0; min-height: 36px; }
 .top-right { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+/* Im Spiel: Schalter überlagern das Brett, Oberkante auf Höhe der Brettoberkante */
+.app:has(.game) .topbar { height: 0; min-height: 0; align-items: flex-start; position: relative; z-index: 5; }
 .topbar:has(.help-btn) .top-right { width: var(--rw); }
 .theme-switch { display: inline-flex; height: 36px; flex: 1; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--panel); }
 .theme-switch button { border: 0; border-radius: 0; background: transparent; color: var(--muted); padding: 0 6px; min-height: 0; flex: 1; font-size: 0.95rem; cursor: pointer; }
