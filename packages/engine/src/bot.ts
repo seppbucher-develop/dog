@@ -542,7 +542,8 @@ function restHand(hand: Card[], played: Card): Card[] {
 function blockadeRisk(state: GameState, layout: Layout, player: number, after: Peg[], risk: RiskModel, heldBy?: { partner: number; card: Card }, rest: Card[] = []): number {
   const friendly = teamColors(layout, player);
   // Nur gefährlich, wenn jede bewegliche Ringkugel des Teams betroffen wäre (sonst zieht das Team mit einer anderen Kugel)
-  const movers = after.filter((o) => friendly.includes(o.color) && o.pos.t === 'ring' && !o.pos.lap);
+  const mine = controlledColors(state, layout, player);
+  const movers = after.filter((o) => mine.includes(o.color) && o.pos.t === 'ring' && !o.pos.lap);
   if (movers.length === 0) return 0;
   const starters = risk.unseen.get('A')! + risk.unseen.get('K')! + risk.unseen.get('JOKER')!;
   let notBlocked = 1;
