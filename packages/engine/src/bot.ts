@@ -58,6 +58,8 @@ export interface LevelParams {
   blockade?: number;
   /** Teamspiel: Abzug für eine eigene Kugel auf dem Startfeld des Partners, solange dieser Heimkugeln hat (sie kann nicht herauskommen, bis die Kugel weiterzieht) */
   partnerStart?: number;
+  /** Teamspiel: Abzug, wenn die Kugel das Feld besetzt, auf das der Partner mit einer 4 rückwärts über sein Startfeld springen würde (Gewicht je Wertpunkt des Sprungs, mit Wahrscheinlichkeit einer 4) */
+  partnerWrap?: number;
   /** Abzug je Lücke im Zielhaus (Standard HOUSE_GAP_PENALTY) */
   gap?: number;
   /** Kleiner Abzug für einen Rückwärtszug (4), der weder schlägt noch ins Haus führt: bei fast gleichen Zügen soll nicht der Zufall zurückgehen */
@@ -68,7 +70,7 @@ export const LEVEL_PARAMS: Record<BotLevel, LevelParams> = {
   beginner: { random: true, noise: 0, threat: 0, cardCost: 0, teamwork: false },
   intermediate: { random: false, noise: 90, threat: 0, cardCost: 0, teamwork: false },
   advanced: { random: false, noise: 25, threat: 0.12, cardCost: 0.5, teamwork: false },
-  expert: { random: false, noise: 0, threat: 0.2, cardCost: 1, teamwork: true, risk: 1.5, steal: 60, friendlyFire: 500, lookahead: { k: 4, samples: 16, weight: 0.6 }, forceDump: 60, giftPlayable: 50, giftTactic: 0.3, keepLastStarter: true, giftBlock: true, wrapFinish: 1, blockade: 150, partnerStart: 150, retreat: 20 },
+  expert: { random: false, noise: 0, threat: 0.2, cardCost: 1, teamwork: true, risk: 1.5, steal: 60, friendlyFire: 500, lookahead: { k: 4, samples: 16, weight: 0.6 }, forceDump: 60, giftPlayable: 50, giftTactic: 0.3, keepLastStarter: true, giftBlock: true, wrapFinish: 1, blockade: 150, partnerStart: 150, partnerWrap: 1, retreat: 20 },
 };
 
 /** Zufallsquelle für Bots aus einem Seed (deterministisch, unabhängig vom Spielzustand). */
@@ -612,6 +614,32 @@ function partnerStartBlock(state: GameState, layout: Layout, player: number, aft
   return worst;
 }
 
+/**
+ * Sprungfeld des Partners: Eine Partnerkugel kurz hinter ihrem Startfeld (weniger als 4 Felder) springt mit einer 4 rückwärts fast eine
+ * Runde vor. Steht dort eine Kugel des Teams, ist der Sprung gesperrt (Partnerkugeln werden nicht geschlagen). Liefert den Wert der
+ * gesperrten Sprünge in Bewertungspunkten, gewichtet mit der Wahrscheinlichkeit, dass der Partner eine 4 (oder einen Joker) hält.
+ */
+function partnerWrapBlocked(state: GameState, layout: Layout, player: number, pegs: Peg[], risk: RiskModel, heldBy?: { partner: number; card: Card }): number {
+  const friendly = teamColors(layout, player);
+  const fours = risk.unseen.get('4')! + risk.unseen.get('JOKER')!;
+  let total = 0;
+  for (const p of pegs) {
+    if (p.pos.t !== 'ring' || p.pos.lap || progress(layout, p) >= 4 || ownerOfColor(layout, p.color) === player) continue;
+    const q = ownerOfColor(layout, p.color);
+    const h = state.hands[q]!.length;
+    if (h === 0) continue;
+    const to = mod(p.pos.f - 4, layout.ringSize);
+    const landing = pegs.find((o) => o.pos.t === 'ring' && o.pos.f === to);
+    if (!landing || !friendly.includes(landing.color)) continue;
+    if (freeFinishRun(pegs, p.color) === 0) continue; // Haus voll: der Sprung bringt nichts
+    const gain = pegValue(layout, { ...p, pos: { t: 'ring', f: to } }) - pegValue(layout, p);
+    const known = heldBy && heldBy.partner === q ? heldBy.card : undefined;
+    const prob = known === '4' || known === 'JOKER' ? 1 : 1 - Math.pow(1 - Math.min(1, fours / risk.total), known !== undefined ? h - 1 : h);
+    total += prob * gain;
+  }
+  return total;
+}
+
 /** Grundgewicht, mit dem die Sperre des Partners durch die eigene frisch gestartete Kugel zählt (der Partner hat oft andere Karten) */
 const SELF_BLOCK_BASE = 0.5;
 
@@ -837,6 +865,7 @@ export function chooseAction(
       if (counted && params.blockade) add('Sperrgefahr', -params.blockade * blockadeRisk(state, layout, player, after, counted, known.heldBy, restHand(state.hands[player]!, play.card)));
       if (counted && params.partnerStart) add('Auf Partner-Start', -params.partnerStart * partnerStartBlock(state, layout, player, after, counted, known.heldBy));
       if (counted && params.blockade) add('Sperre für Partner', -params.blockade * selfBlockRisk(state, layout, player, state.pegs, after, known.heldBy));
+      if (counted && params.partnerWrap) add('Partner-4 gesperrt', -params.partnerWrap * (partnerWrapBlocked(state, layout, player, after, counted, known.heldBy) - partnerWrapBlocked(state, layout, player, state.pegs, counted, known.heldBy)));
       if (counted) add('eigener Abwurf', -params.forceDump! * ownDump(state, layout, player, after, restHand(state.hands[player]!, play.card)));
       if (counted) add('erzwungene Abwürfe', params.forceDump! * dumpBalance(state, layout, player, after, counted, known.heldBy));
       add('Rauschen', rand() * params.noise);

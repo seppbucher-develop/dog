@@ -685,3 +685,24 @@ describe('Kartentausch, wenn der Partner für mich mitspielt', () => {
     expect(chooseExchange(s, 2, 'expert', makeRand(1)).card).toBe('A');
   });
 });
+
+describe('Sprungfeld des Partners', () => {
+  // Log-Fall: Rot (Partner) steht auf f2, mit einer 4 springt er rückwärts auf f62 und fast ins Haus. Die 9 setzt Gelb genau dorthin.
+  it('Setzt die eigene Kugel nicht auf das Feld, auf das der Partner mit der 4 springen würde', () => {
+    const s = scenario(
+      { players: 4 },
+      {
+        pegs: {
+          [peg(0, 0)]: ring(2),
+          [peg(1, 0)]: fin(3), [peg(1, 1)]: fin(2), [peg(1, 2)]: ring(start(1)), [peg(1, 3)]: fin(0),
+          [peg(2, 0)]: fin(3), [peg(2, 1)]: ring(53),
+          [peg(3, 0)]: fin(3), [peg(3, 1)]: fin(2), [peg(3, 2)]: ring(48), [peg(3, 3)]: ring(40),
+        },
+        hands: [['6', '10', '4'], ['Q', 'J', 'Q'], ['9', '7', '8', '5'], ['3', '3', '2', '6']],
+        current: 2,
+      },
+    );
+    const a = chooseAction(s, 2, 'expert', makeRand(1));
+    expect(a.card).not.toBe('9');
+  });
+});
