@@ -547,6 +547,12 @@ function GameInner({ lobby, view: live }: { lobby: LobbyView; view: GameView }) 
               {!isHost && <p className="muted">Der Spielinitiator kann ein neues Spiel starten.</p>}
               <button onClick={() => net.send({ t: 'leave' })}>Verlassen</button>
             </div>
+            {canReview(lobby.you.name) && (live.recorded ?? 0) > 0 && (
+              <div className="row" role="group" aria-label="Aufzeichnung">
+                <button onClick={() => net.send({ t: 'review', index: live.recorded! - 1 })}>◀ Aufzeichnung ansehen ({live.recorded} Aktionen)</button>
+                <button onClick={() => net.send({ t: 'export' })}>Log exportieren</button>
+              </div>
+            )}
           </div>
         </div>
       )}
