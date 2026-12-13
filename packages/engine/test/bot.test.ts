@@ -706,3 +706,18 @@ describe('Sprungfeld des Partners', () => {
     expect(a.card).not.toBe('9');
   });
 });
+
+describe('Sperre vor dem Partner-Startfeld', () => {
+  it('Experte spielt vor der Sperre keine Dame, wenn danach 9, 3, 10, 10 verfallen (Spiellog, Zug 17)', () => {
+    // Blaus einzige Ringkugel steht auf Feld 34, Grün hält das (von Blau getauschte) A und setzt auf Feld 48 eine Sperre.
+    // Die Dame führt bis Feld 46: alle vier Restkarten wären dahinter unspielbar und würden abgeworfen. 9 (oder 3/10) behält einen zweiten Zug.
+    const cfg: GameConfig = { players: 4, eightPegs: false, rules: {} };
+    let s = createGame(cfg, 829808849);
+    for (const a of [{"t":"exchange","player":1,"card":"JOKER"},{"t":"exchange","player":2,"card":"J"},{"t":"exchange","player":3,"card":"JOKER"},{"t":"exchange","player":0,"card":"J","suit":2},{"t":"play","player":3,"card":"A","moves":[{"t":"start","peg":12}]},{"t":"play","player":1,"card":"K","moves":[{"t":"start","peg":4}]},{"t":"play","player":3,"card":"JOKER","moves":[{"t":"move","peg":12,"steps":-4}],"as":"4"},{"t":"play","player":1,"card":"JOKER","moves":[{"t":"move","peg":4,"steps":-4}],"as":"4"},{"t":"play","player":3,"card":"8","moves":[{"t":"move","peg":12,"steps":8}]},{"t":"play","player":1,"card":"8","moves":[{"t":"move","peg":4,"steps":8}]},{"t":"play","player":1,"card":"JOKER","moves":[{"t":"start","peg":5}],"as":"A"},{"t":"play","player":1,"card":"Q","moves":[{"t":"move","peg":5,"steps":12}]},{"t":"play","player":1,"card":"6","moves":[{"t":"move","peg":5,"steps":6}]},{"t":"exchange","player":1,"card":"A"},{"t":"exchange","player":2,"card":"3"},{"t":"exchange","player":3,"card":"10"},{"t":"exchange","player":0,"card":"8","suit":2}] as any[]) s = applyAction(s, a);
+    expect(s.current).toBe(1);
+    expect(s.hands[1]!.slice().sort()).toEqual(['10', '10', '3', '9', 'Q']);
+    let queens = 0;
+    for (let seed = 1; seed <= 20; seed++) if (chooseAction(s, 1, 'expert', makeRand(seed)).card === 'Q') queens++;
+    expect(queens).toBe(0);
+  });
+});
