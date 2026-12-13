@@ -550,6 +550,8 @@ function blockadeRisk(state: GameState, layout: Layout, player: number, after: P
   const starters = risk.unseen.get('A')! + risk.unseen.get('K')! + risk.unseen.get('JOKER')!;
   let notBlocked = 1;
   const exposed = new Set<number>();
+  /** Freie Felder vor der nächsten möglichen Sperre je Kugel (die Sperre selbst ist nicht betretbar) */
+  const room = new Map<number, number>();
   for (let q = 0; q < state.config.players; q++) {
     const h = state.hands[q]!.length;
     if (q === player || h === 0) continue;
@@ -562,14 +564,43 @@ function blockadeRisk(state: GameState, layout: Layout, player: number, after: P
       if (after.some((x) => x.pos.t === 'ring' && x.pos.f === s)) continue;
       const hit = movers.filter((o) => o.color !== c && blockReach(layout, o, s) === 1);
       if (hit.length === 0) continue;
-      hit.forEach((o) => exposed.add(o.id));
+      hit.forEach((o) => {
+        exposed.add(o.id);
+        room.set(o.id, Math.min(room.get(o.id) ?? Infinity, mod(s - (o.pos as { f: number }).f, layout.ringSize) - 1));
+      });
       notBlocked *= 1 - p;
     }
   }
   if (!movers.every((o) => exposed.has(o.id))) return 0;
   // Eine Rest-4 (oder Joker als 4) zieht die Kugel immer vor der Sperre zurück: dann droht kein Totalabwurf
   const retreat = rest.some((c) => c === '4' || c === 'JOKER') || relievedByKnownCard(state, layout, player, after, movers, heldBy) ? BLOCKADE_RETREAT_FACTOR : 1;
-  return (1 - notBlocked) * retreat;
+  return (1 - notBlocked) * retreat * blockedHandShare(rest, Math.max(...[...room.values()]));
+}
+
+/** Schritte, die eine Karte vor einer Sperre braucht; 4, Bube und Joker sind trotz Sperre spielbar (zurück bzw. tauschen) */
+function blockCardCost(card: Card): number {
+  if (card === '4' || card === 'J' || card === 'JOKER') return 0;
+  if (card === 'A') return 1;
+  if (card === 'Q') return 12;
+  if (card === 'K') return 13;
+  return Number(card);
+}
+
+/**
+ * Anteil der Resthand, der vor der Sperre nicht mehr gespielt werden kann (`room` freie Felder, kleinste Karten zuerst) und
+ * deshalb verfällt, sobald das Team nicht weiterkommt. Wer mit einer großen Karte bis an die Sperre läuft, verliert so mehr
+ * als wer mit kleineren Karten noch einen zweiten Zug behält.
+ */
+function blockedHandShare(rest: Card[], room: number): number {
+  if (rest.length === 0) return 0;
+  let left = Math.max(0, room);
+  let playable = 0;
+  for (const cost of rest.map(blockCardCost).sort((a, b) => a - b)) {
+    if (cost > left) break;
+    left -= cost;
+    playable++;
+  }
+  return (rest.length - playable) / rest.length;
 }
 
 /** Spieler, dem die Farbe gehört */
