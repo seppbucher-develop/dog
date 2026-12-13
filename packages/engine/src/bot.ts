@@ -949,7 +949,11 @@ function cardForPartner(state: GameState, layout: Layout, player: number, hand: 
   const myPegs = pegsOf(player);
   // Spielt der Empfänger vor mir und für mich mit (weil er fertig ist), kommen meine Kugeln mit dem Starter heraus, den ich ihm gebe
   const receiverPlaysForMe = playsFor(state, layout, layout.giveTo[player]!, player) && firstPlayerOfTeam(state, layout, player) === layout.giveTo[player];
-  const needStarter = myPegs.some((p) => p.pos.t === 'home') && !myPegs.some((p) => p.pos.t === 'ring') && !receiverPlaysForMe;
+  // Spiele ich als Fertiger für den Partner und ist er in dieser Runde als Erster dran, startet er seine Heimkugeln mit dem Starter selbst:
+  // sie zählen nicht als meine Heimkugeln (sonst behielte ich den einzigen Starter, und er müsste seine Hand abwerfen).
+  const receiverFirst = firstPlayerOfTeam(state, layout, player) === layout.giveTo[player];
+  const receiverColors = controlledColors(state, layout, layout.giveTo[player]!);
+  const needStarter = myPegs.some((p) => p.pos.t === 'home' && !(receiverFirst && receiverColors.includes(p.color))) && !myPegs.some((p) => p.pos.t === 'ring') && !receiverPlaysForMe;
   const myStarters = hand.filter(isStarter).length;
 
   // Wer vom Team spielt in dieser Runde als Erster? Ist das der Empfänger (z. B. weil er fertig ist und für mich mitspielt) und

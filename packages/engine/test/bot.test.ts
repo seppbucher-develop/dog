@@ -721,3 +721,25 @@ describe('Sperre vor dem Partner-Startfeld', () => {
     expect(queens).toBe(0);
   });
 });
+
+describe('Kartentausch: Starter an den Partner, wenn ich fertig bin', () => {
+  // Gelb ist fertig und spielt für Rot. Rot hat nur eine Kugel im Heim (drei im Haus) und ist als Erster dran: er muss herauskommen.
+  const board = {
+    [peg(0, 0)]: { t: 'home' } as const, [peg(0, 1)]: fin(3), [peg(0, 2)]: fin(2), [peg(0, 3)]: fin(1),
+    [peg(2, 0)]: fin(0), [peg(2, 1)]: fin(1), [peg(2, 2)]: fin(2), [peg(2, 3)]: fin(3),
+    [peg(1, 0)]: ring(20), [peg(3, 0)]: ring(40),
+  };
+  const hands = (gelb: Card[]): Card[][] => [['5', '6', '8', '9', '10'], ['2', '3', '4', '5', '6'], gelb, ['7', '8', '9', '10', 'Q']];
+
+  it('Gelb gibt das einzige A an Rot, der zuerst am Zug ist', () => {
+    for (const gelb of [['A', '7', '9', 'Q', '3'], ['A', '5', '8', '10', '2'], ['A', '4', 'J', '6', '2']] as Card[][]) {
+      const s = scenario({ players: 4 }, { pegs: board, hands: hands(gelb), current: 0 });
+      expect(chooseExchange(s, 2, 'expert', makeRand(1)).card).toBe('A');
+    }
+  });
+
+  it('Spielt Gelb vor Rot, behält er den Starter weiter selbst (er startet Rots Kugel)', () => {
+    const s = scenario({ players: 4 }, { pegs: board, hands: hands(['A', '7', '9', 'Q', '3']), current: 1 });
+    expect(chooseExchange(s, 2, 'expert', makeRand(1)).card).not.toBe('A');
+  });
+});
