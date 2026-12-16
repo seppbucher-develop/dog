@@ -688,14 +688,17 @@ function selfBlockRisk(state: GameState, layout: Layout, player: number, before:
   if (fresh.length === 0) return 0;
   let risk = 0;
   for (let q = 0; q < state.config.players; q++) {
-    if (q === player || layout.teamOf[q] !== layout.teamOf[player] || state.hands[q]!.length === 0) continue;
+    if (q === player || layout.teamOf[q] !== layout.teamOf[player]) continue;
+    // Ohne Handkarten (letzte Karte der Runde) bekommt der Partner vor seinem nächsten Zug eine neue Hand: die Sperre trifft ihn dann trotzdem
+    // (bekannte Tauschkarten gibt es für die neue Hand noch nicht)
+    const fresh0 = state.hands[q]!.length === 0;
     const mine = after.filter((o) => layout.colorsOf[q]!.includes(o.color));
     // Andere bewegliche Kugeln (auch im Zielhaus) lassen den Partner ziehen
     const movers = mine.filter((o) => o.pos.t === 'ring' && !o.pos.lap);
     if (movers.length === 0 || mine.some((o) => o.pos.t === 'fin' && o.pos.s < FINISH_SLOTS - 1)) continue;
     const exposed = movers.filter((o) => fresh.some((f) => blockReach(layout, o, (f.pos as { f: number }).f) === 1));
     if (exposed.length < movers.length) continue;
-    const known = heldBy && heldBy.partner === q ? heldBy : undefined;
+    const known = !fresh0 && heldBy && heldBy.partner === q ? heldBy : undefined;
     risk = Math.max(risk, SELF_BLOCK_BASE * (relievedByKnownCard(state, layout, player, after, movers, known) ? BLOCKADE_RETREAT_FACTOR : 1));
   }
   return risk;
