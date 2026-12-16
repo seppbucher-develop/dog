@@ -488,7 +488,7 @@ const HOUSE_ENTRY_VALUE = 200;
  * sind, mit der nächsten Hand (Anteil der ungesehenen Karten, die passen). Steht die Kugel schon kurz vor dem Haus, kostet das
  * Zurückgehen die Einfahrt, wenn die Hand vorher gereicht hätte und danach zu kurz ist oder darüber hinausschießt. Liefert den Abzug in Bewertungspunkten.
  */
-function wrapPenalty(state: GameState, layout: Layout, player: number, play: Play, after: Peg[], risk: () => RiskModel): number {
+function wrapPenalty(state: GameState, layout: Layout, player: number, play: Play, after: Peg[], risk: () => RiskModel, heldBy?: { partner: number; card: Card }): number {
   let penalty = 0;
   for (const m of play.moves) {
     if (m.t !== 'move' || m.steps >= 0) continue;
@@ -500,6 +500,8 @@ function wrapPenalty(state: GameState, layout: Layout, player: number, play: Pla
     const run = freeFinishRun(after, now.color);
     const hand = state.hands[player]!.slice();
     hand.splice(hand.indexOf(play.card), 1);
+    // Zieht der Partner diese Kugel (er ist fertig und spielt für mich), zählt seine bekannte Tauschkarte zu den Karten, die sie ins Haus bringen können
+    if (heldBy && state.hands[heldBy.partner]!.includes(heldBy.card) && controlledColors(state, layout, heldBy.partner).includes(now.color)) hand.push(heldBy.card);
     if (gain <= 0) {
       // Kein Sprung über das Startfeld: Kugel kurz vor dem Haus. Reichte die Hand vorher, nach dem Zurückgehen aber nicht mehr
       // (zu kurz oder darüber hinaus), geht die Einfahrt verloren.
@@ -895,7 +897,7 @@ export function chooseAction(
       // Eine Kugel ins Zielhaus zu bringen oder eine gegnerische zu schlagen geht vor: dann wird die erhaltene Karte auch früh gespielt
       if (known.received !== undefined && play.card === known.received && !entersHouse(state.pegs, after) && !capturesEnemy(state.pegs, after, teamColors(layout, player))) add('erhaltene Karte früh', -RECEIVED_CARD_DELAY);
       if (known.heldBy) add('Partnerkarte', PARTNER_CARD_WEIGHT * partnerCardGain(state, layout, player, known.heldBy.partner, known.heldBy.card, after));
-      if (params.wrapFinish) add('Rückwärts über Start', -params.wrapFinish * wrapPenalty(state, layout, player, play, after, () => (wrapRisk ??= buildRisk(state, layout, player, 0))));
+      if (params.wrapFinish) add('Rückwärts über Start', -params.wrapFinish * wrapPenalty(state, layout, player, play, after, () => (wrapRisk ??= buildRisk(state, layout, player, 0)), known.heldBy));
       if (params.retreat && play.moves.some((m) => m.t === 'move' && m.steps < 0) && !entersHouse(state.pegs, after) && !capturesEnemy(state.pegs, after, teamColors(layout, player))) add('Rückzug', -params.retreat);
       if (counted && params.blockade) add('Sperrgefahr', -params.blockade * blockadeRisk(state, layout, player, after, counted, known.heldBy, restHand(state.hands[player]!, play.card)));
       if (counted && params.partnerStart) add('Auf Partner-Start', -params.partnerStart * partnerStartBlock(state, layout, player, after, counted, known.heldBy));
