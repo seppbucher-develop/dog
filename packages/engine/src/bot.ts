@@ -488,7 +488,7 @@ const HOUSE_ENTRY_VALUE = 200;
  * sind, mit der nächsten Hand (Anteil der ungesehenen Karten, die passen). Steht die Kugel schon kurz vor dem Haus, kostet das
  * Zurückgehen die Einfahrt, wenn die Hand vorher gereicht hätte und danach zu kurz ist oder darüber hinausschießt. Liefert den Abzug in Bewertungspunkten.
  */
-function wrapPenalty(state: GameState, layout: Layout, player: number, play: Play, after: Peg[], risk: () => RiskModel): number {
+function wrapPenalty(state: GameState, layout: Layout, player: number, play: Play, after: Peg[], risk: () => RiskModel, heldBy?: { partner: number; card: Card }): number {
   let penalty = 0;
   for (const m of play.moves) {
     if (m.t !== 'move' || m.steps >= 0) continue;
@@ -500,6 +500,8 @@ function wrapPenalty(state: GameState, layout: Layout, player: number, play: Pla
     const run = freeFinishRun(after, now.color);
     const hand = state.hands[player]!.slice();
     hand.splice(hand.indexOf(play.card), 1);
+    // Zieht der Partner diese Kugel (er ist fertig und spielt für mich), zählt seine bekannte Tauschkarte zu den Karten, die sie ins Haus bringen können
+    if (heldBy && state.hands[heldBy.partner]!.includes(heldBy.card) && controlledColors(state, layout, heldBy.partner).includes(now.color)) hand.push(heldBy.card);
     if (gain <= 0) {
       // Kein Sprung über das Startfeld: Kugel kurz vor dem Haus. Reichte die Hand vorher, nach dem Zurückgehen aber nicht mehr
       // (zu kurz oder darüber hinaus), geht die Einfahrt verloren.
@@ -634,9 +636,10 @@ function partnerStartBlock(state: GameState, layout: Layout, player: number, aft
       if (q === player || layout.teamOf[q] !== layout.teamOf[player]) continue;
       for (const c of layout.colorsOf[q]!) {
         if (p.pos.f !== startField(c) || !after.some((o) => o.color === c && o.pos.t === 'home')) continue;
-        const h = state.hands[q]!.length;
-        if (h === 0) continue;
-        const known = heldBy && heldBy.partner === q ? heldBy.card : undefined;
+        // Hat der Partner gerade keine Karten (letzte Karte der Runde), bekommt er vor seinem nächsten Zug eine neue Hand: die Blockade zählt trotzdem
+        const fresh = state.hands[q]!.length === 0;
+        const h = fresh ? layout.rules.handSizes[(state.round + 1) % layout.rules.handSizes.length]! : state.hands[q]!.length;
+        const known = !fresh && heldBy && heldBy.partner === q ? heldBy.card : undefined;
         const prob = known !== undefined && isStarter(known) ? KNOWN_STARTER_FACTOR : 1 - Math.pow(1 - Math.min(1, starters / risk.total), known !== undefined ? h - 1 : h);
         worst = Math.max(worst, prob);
       }
@@ -687,14 +690,17 @@ function selfBlockRisk(state: GameState, layout: Layout, player: number, before:
   if (fresh.length === 0) return 0;
   let risk = 0;
   for (let q = 0; q < state.config.players; q++) {
-    if (q === player || layout.teamOf[q] !== layout.teamOf[player] || state.hands[q]!.length === 0) continue;
+    if (q === player || layout.teamOf[q] !== layout.teamOf[player]) continue;
+    // Ohne Handkarten (letzte Karte der Runde) bekommt der Partner vor seinem nächsten Zug eine neue Hand: die Sperre trifft ihn dann trotzdem
+    // (bekannte Tauschkarten gibt es für die neue Hand noch nicht)
+    const fresh0 = state.hands[q]!.length === 0;
     const mine = after.filter((o) => layout.colorsOf[q]!.includes(o.color));
     // Andere bewegliche Kugeln (auch im Zielhaus) lassen den Partner ziehen
     const movers = mine.filter((o) => o.pos.t === 'ring' && !o.pos.lap);
     if (movers.length === 0 || mine.some((o) => o.pos.t === 'fin' && o.pos.s < FINISH_SLOTS - 1)) continue;
     const exposed = movers.filter((o) => fresh.some((f) => blockReach(layout, o, (f.pos as { f: number }).f) === 1));
     if (exposed.length < movers.length) continue;
-    const known = heldBy && heldBy.partner === q ? heldBy : undefined;
+    const known = !fresh0 && heldBy && heldBy.partner === q ? heldBy : undefined;
     risk = Math.max(risk, SELF_BLOCK_BASE * (relievedByKnownCard(state, layout, player, after, movers, known) ? BLOCKADE_RETREAT_FACTOR : 1));
   }
   return risk;
@@ -891,7 +897,7 @@ export function chooseAction(
       // Eine Kugel ins Zielhaus zu bringen oder eine gegnerische zu schlagen geht vor: dann wird die erhaltene Karte auch früh gespielt
       if (known.received !== undefined && play.card === known.received && !entersHouse(state.pegs, after) && !capturesEnemy(state.pegs, after, teamColors(layout, player))) add('erhaltene Karte früh', -RECEIVED_CARD_DELAY);
       if (known.heldBy) add('Partnerkarte', PARTNER_CARD_WEIGHT * partnerCardGain(state, layout, player, known.heldBy.partner, known.heldBy.card, after));
-      if (params.wrapFinish) add('Rückwärts über Start', -params.wrapFinish * wrapPenalty(state, layout, player, play, after, () => (wrapRisk ??= buildRisk(state, layout, player, 0))));
+      if (params.wrapFinish) add('Rückwärts über Start', -params.wrapFinish * wrapPenalty(state, layout, player, play, after, () => (wrapRisk ??= buildRisk(state, layout, player, 0)), known.heldBy));
       if (params.retreat && play.moves.some((m) => m.t === 'move' && m.steps < 0) && !entersHouse(state.pegs, after) && !capturesEnemy(state.pegs, after, teamColors(layout, player))) add('Rückzug', -params.retreat);
       if (counted && params.blockade) add('Sperrgefahr', -params.blockade * blockadeRisk(state, layout, player, after, counted, known.heldBy, restHand(state.hands[player]!, play.card)));
       if (counted && params.partnerStart) add('Auf Partner-Start', -params.partnerStart * partnerStartBlock(state, layout, player, after, counted, known.heldBy));
