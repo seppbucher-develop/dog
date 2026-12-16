@@ -634,9 +634,10 @@ function partnerStartBlock(state: GameState, layout: Layout, player: number, aft
       if (q === player || layout.teamOf[q] !== layout.teamOf[player]) continue;
       for (const c of layout.colorsOf[q]!) {
         if (p.pos.f !== startField(c) || !after.some((o) => o.color === c && o.pos.t === 'home')) continue;
-        const h = state.hands[q]!.length;
-        if (h === 0) continue;
-        const known = heldBy && heldBy.partner === q ? heldBy.card : undefined;
+        // Hat der Partner gerade keine Karten (letzte Karte der Runde), bekommt er vor seinem nächsten Zug eine neue Hand: die Blockade zählt trotzdem
+        const fresh = state.hands[q]!.length === 0;
+        const h = fresh ? layout.rules.handSizes[(state.round + 1) % layout.rules.handSizes.length]! : state.hands[q]!.length;
+        const known = !fresh && heldBy && heldBy.partner === q ? heldBy.card : undefined;
         const prob = known !== undefined && isStarter(known) ? KNOWN_STARTER_FACTOR : 1 - Math.pow(1 - Math.min(1, starters / risk.total), known !== undefined ? h - 1 : h);
         worst = Math.max(worst, prob);
       }
