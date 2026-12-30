@@ -418,6 +418,35 @@ describe('Bots', () => {
     expect(a.moves).toEqual([{ t: 'start', peg: peg(2, 3) }]);
   });
 
+  describe('Fertiger Partner spielt meine Kugeln mit (Log Zug 118)', () => {
+    // Rot (0) ist fertig und spielt Gelbs (2) Kugeln; Gelb hat zwei Kugeln im Haus, eine auf dem Ring (+61) und eine im Heim
+    const setup = (hands: Card[][]) =>
+      scenario(
+        { players: 4 },
+        {
+          pegs: {
+            [peg(0, 0)]: fin(3), [peg(0, 1)]: fin(2), [peg(0, 2)]: fin(1), [peg(0, 3)]: fin(0),
+            [peg(1, 0)]: fin(3), [peg(1, 1)]: fin(2), [peg(1, 2)]: fin(1),
+            [peg(2, 0)]: fin(2), [peg(2, 1)]: ring(29), [peg(2, 2)]: fin(0),
+            [peg(3, 0)]: fin(3), [peg(3, 1)]: ring(11),
+          },
+          hands,
+          current: 2,
+        },
+      );
+
+    it('Tausch: Gelb behält die 7, mit der er Kugeln ins Haus bringt', () => {
+      const s = setup([['6', '3', 'JOKER', '9', '9'], ['J', 'Q', 'J', '10', 'J'], ['6', 'J', '6', '3', '7'], ['2', 'A', 'Q', 'K', '3']]);
+      expect(chooseExchange(s, 2, 'expert', makeRand(1)).card).not.toBe('7');
+    });
+    it('Der letzte Starter holt die Heimkugel heraus, statt im Haus einen Schritt zu machen', () => {
+      const s = setup([['6', '3', '9', '9', '7'], ['Q', 'J', '10', 'J', 'K'], ['6', 'J', '6', '3', 'JOKER'], ['2', 'A', 'Q', '3', 'J']]);
+      s.given = [{ from: 0, to: 2, card: 'JOKER' }, { from: 2, to: 0, card: '7' }];
+      const a = chooseAction(s, 2, 'expert', makeRand(1));
+      expect(a.moves).toEqual([{ t: 'start', peg: peg(2, 3) }]);
+    });
+  });
+
   describe('Sperre des Partners durch die eigene Startkugel', () => {
     // Grün (Spieler 2, Startfeld 32) kann mit dem Ass starten oder im Zielhaus aufrücken; die einzige Ringkugel des Partners steht 7 Felder vor dem Startfeld
     const setup = (partnerCard: Card, partnerPegs: Record<number, ReturnType<typeof ring>> = {}) => {

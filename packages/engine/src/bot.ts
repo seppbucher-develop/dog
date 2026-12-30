@@ -64,13 +64,15 @@ export interface LevelParams {
   gap?: number;
   /** Kleiner Abzug für einen Rückwärtszug (4), der weder schlägt noch ins Haus führt: bei fast gleichen Zügen soll nicht der Zufall zurückgehen */
   retreat?: number;
+  /** Abzug, wenn der letzte Starter (A, K, Joker) für einen Zug ohne Start verbraucht wird, obwohl ein Start einer Heimkugel möglich wäre */
+  keepStarter?: number;
 }
 
 export const LEVEL_PARAMS: Record<BotLevel, LevelParams> = {
   beginner: { random: true, noise: 0, threat: 0, cardCost: 0, teamwork: false },
   intermediate: { random: false, noise: 90, threat: 0, cardCost: 0, teamwork: false },
   advanced: { random: false, noise: 25, threat: 0.12, cardCost: 0.5, teamwork: false },
-  expert: { random: false, noise: 0, threat: 0.2, cardCost: 1, teamwork: true, risk: 1.5, steal: 60, friendlyFire: 500, lookahead: { k: 4, samples: 16, weight: 0.6 }, forceDump: 60, giftPlayable: 50, giftTactic: 0.3, keepLastStarter: true, giftBlock: true, wrapFinish: 1, blockade: 150, partnerStart: 150, partnerWrap: 1, retreat: 20 },
+  expert: { random: false, noise: 0, threat: 0.2, cardCost: 1, teamwork: true, risk: 1.5, steal: 60, friendlyFire: 500, lookahead: { k: 4, samples: 16, weight: 0.6 }, forceDump: 60, giftPlayable: 50, giftTactic: 0.3, keepLastStarter: true, giftBlock: true, wrapFinish: 1, blockade: 150, partnerStart: 150, partnerWrap: 1, retreat: 20, keepStarter: 80 },
 };
 
 /** Zufallsquelle für Bots aus einem Seed (deterministisch, unabhängig vom Spielzustand). */
@@ -880,6 +882,10 @@ export function chooseAction(
     const termsOf: Record<string, number>[] = [];
     let wrapRisk: RiskModel | undefined;
     const sevenSafeNow = !!params.friendlyFire && layout.teams && plays.some((p) => p.card === '7' && friendlySent(state.pegs, pegsAfterPlay(state.pegs, layout, p), layout, player) === 0);
+    const wasted: number[] = []; // Züge, die den letzten Starter ohne Start verbrauchen
+    const startPossible = !!params.keepStarter && plays.some((p) => p.moves.some((m) => m.t === 'start'));
+    const homePegs = controlledColors(state, layout, player);
+    const hasHomePeg = state.pegs.some((p) => homePegs.includes(p.color) && p.pos.t === 'home');
     const counted = params.forceDump && layout.teams ? buildRisk(state, layout, player, 0) : undefined;
     for (const play of plays) {
       const after = pegsAfterPlay(state.pegs, layout, play);
@@ -898,6 +904,9 @@ export function chooseAction(
       if (known.received !== undefined && play.card === known.received && !entersHouse(state.pegs, after) && !capturesEnemy(state.pegs, after, teamColors(layout, player))) add('erhaltene Karte früh', -RECEIVED_CARD_DELAY);
       if (known.heldBy) add('Partnerkarte', PARTNER_CARD_WEIGHT * partnerCardGain(state, layout, player, known.heldBy.partner, known.heldBy.card, after));
       if (params.wrapFinish) add('Rückwärts über Start', -params.wrapFinish * wrapPenalty(state, layout, player, play, after, () => (wrapRisk ??= buildRisk(state, layout, player, 0)), known.heldBy));
+      // Der letzte Starter im Team wird nicht für einen Schritt im Haus o. Ä. verbraucht, wenn er eine Heimkugel herausbringen könnte
+      if (startPossible && hasHomePeg && isStarter(play.card) && !play.moves.some((m) => m.t === 'start') && !entersHouse(state.pegs, after) && !capturesEnemy(state.pegs, after, teamColors(layout, player))
+        && !restHand(state.hands[player]!, play.card).some(isStarter) && !(known.heldBy && isStarter(known.heldBy.card))) wasted.push(plays.indexOf(play));
       if (params.retreat && play.moves.some((m) => m.t === 'move' && m.steps < 0) && !entersHouse(state.pegs, after) && !capturesEnemy(state.pegs, after, teamColors(layout, player))) add('Rückzug', -params.retreat);
       if (counted && params.blockade) add('Sperrgefahr', -params.blockade * blockadeRisk(state, layout, player, after, counted, known.heldBy, restHand(state.hands[player]!, play.card)));
       if (counted && params.partnerStart) add('Auf Partner-Start', -params.partnerStart * partnerStartBlock(state, layout, player, after, counted, known.heldBy));
@@ -908,6 +917,12 @@ export function chooseAction(
       add('Rauschen', rand() * params.noise);
       termsOf.push(terms);
       extra.push(e);
+    }
+    // Nur, wenn ein Start ohne Sperrgefahr für den Partner möglich ist (sonst behält die Sperrrechnung das letzte Wort)
+    if (wasted.length > 0) {
+      const BLOCK_TERMS = ['Sperrgefahr', 'Auf Partner-Start', 'Sperre für Partner', 'Partner-4 gesperrt'];
+      const cleanStart = plays.some((p, i) => p.moves.some((m) => m.t === 'start') && !BLOCK_TERMS.some((k) => termsOf[i]![k]));
+      if (cleanStart) for (const i of wasted) { extra[i] = extra[i]! - params.keepStarter!; termsOf[i]!['Starter vergeudet'] = -params.keepStarter!; }
     }
     const scores = base.map((v, i) => v + extra[i]!);
     const order = plays.map((_, i) => i).sort((a, b) => scores[b]! - scores[a]!);
@@ -1057,7 +1072,7 @@ function houseCards(state: GameState, layout: Layout, player: number, hand: Card
   const house = new Set<Card>();
   for (const c of new Set(hand)) {
     const probe: GameState = { ...state, phase: 'playing', current: player, hands: state.hands.map((h, q) => (q === player ? [c] : h)) };
-    const plays = legalPlays(probe, player, true);
+    const plays = legalPlays(probe, player, false); // nicht schnell: die 7 mit Aufteilung bringt oft erst Kugeln ins Haus
     if (!plays.some((p) => entersHouse(state.pegs, pegsAfterPlay(state.pegs, layout, p)))) continue;
     house.add(c);
     if (winningPlay(probe, layout, player, plays)) win.add(c);
