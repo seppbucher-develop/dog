@@ -66,6 +66,8 @@ export interface LevelParams {
   retreat?: number;
   /** Abzug, wenn der letzte Starter (A, K, Joker) für einen Zug ohne Start verbraucht wird, obwohl ein Start einer Heimkugel möglich wäre */
   keepStarter?: number;
+  /** Teamspiel: Wert der eigenen Sperre gegen den Tauschgewinn des bekannten Partnerbuben (je Sperrpunkt; Standard `BLOCK_GIVEUP`, 0 = aus) */
+  blockGiveup?: number;
 }
 
 export const LEVEL_PARAMS: Record<BotLevel, LevelParams> = {
@@ -343,14 +345,28 @@ function exchangeKnowledge(state: GameState, player: number): { heldBy?: { partn
   return out;
 }
 
-/** Gewinn für das Team, wenn der Partner mit seiner bekannten Karte aus der Stellung `pegs` den besten Zug macht (>= 0). */
-function partnerCardGain(state: GameState, layout: Layout, player: number, partner: number, card: Card, pegs: Peg[]): number {
+/**
+ * Wert (je Sperrpunkt von `blockTerm`), den die eigene Sperre auf dem Startfeld gegen den Tauschgewinn der Partnerkarte hat:
+ * Eine Kugel auf dem Startfeld lässt sich nicht tauschen. Wer sie für den bekannten Buben des Partners wegzieht, gibt die Sperre
+ * nur auf, wenn der Tauschgewinn sie deutlich übertrifft.
+ */
+const BLOCK_GIVEUP = 100;
+
+/**
+ * Gewinn für das Team, wenn der Partner mit seiner bekannten Karte aus der Stellung `pegs` den besten Zug macht (>= 0).
+ * Mit `before` (Stellung vor meinem Zug) wird abgezogen, was die aufgegebene Sperre gegen gegnerische Kugeln wert war.
+ */
+function partnerCardGain(state: GameState, layout: Layout, player: number, partner: number, card: Card, pegs: Peg[], before?: Peg[], giveup = BLOCK_GIVEUP): number {
   if (card === 'JOKER') return 0; // zu vielseitig, um ihn vorherzusagen
   const hypothetical: GameState = { ...state, pegs, hands: state.hands.map((h, q) => (q === partner ? [card] : h)) };
   const base = evaluate(pegs, layout, player, 0);
   let best = 0;
   for (const play of legalPlays(hypothetical, partner)) {
     best = Math.max(best, evaluate(pegsAfterPlay(pegs, layout, play), layout, player, 0) - base);
+  }
+  if (before && best > 0) {
+    const friendly = teamColors(layout, player);
+    best = Math.max(0, best - giveup * Math.max(0, blockTerm(before, layout, friendly) - blockTerm(pegs, layout, friendly)));
   }
   return best;
 }
@@ -902,7 +918,7 @@ export function chooseAction(
       if (params.friendlyFire && forcedSevenFire(state, layout, player, play, after, sevenSafeNow)) add('7 erzwingt Eigenschlag', -params.friendlyFire);
       // Eine Kugel ins Zielhaus zu bringen oder eine gegnerische zu schlagen geht vor: dann wird die erhaltene Karte auch früh gespielt
       if (known.received !== undefined && play.card === known.received && !entersHouse(state.pegs, after) && !capturesEnemy(state.pegs, after, teamColors(layout, player))) add('erhaltene Karte früh', -RECEIVED_CARD_DELAY);
-      if (known.heldBy) add('Partnerkarte', PARTNER_CARD_WEIGHT * partnerCardGain(state, layout, player, known.heldBy.partner, known.heldBy.card, after));
+      if (known.heldBy) add('Partnerkarte', PARTNER_CARD_WEIGHT * partnerCardGain(state, layout, player, known.heldBy.partner, known.heldBy.card, after, state.pegs, params.blockGiveup));
       if (params.wrapFinish) add('Rückwärts über Start', -params.wrapFinish * wrapPenalty(state, layout, player, play, after, () => (wrapRisk ??= buildRisk(state, layout, player, 0)), known.heldBy));
       // Der letzte Starter im Team wird nicht für einen Schritt im Haus o. Ä. verbraucht, wenn er eine Heimkugel herausbringen könnte
       if (startPossible && hasHomePeg && isStarter(play.card) && !play.moves.some((m) => m.t === 'start') && !entersHouse(state.pegs, after) && !capturesEnemy(state.pegs, after, teamColors(layout, player))

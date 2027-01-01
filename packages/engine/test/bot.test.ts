@@ -477,6 +477,26 @@ describe('Bots', () => {
     });
   });
 
+  it('Gelb räumt seine Sperre nicht nur, damit der Bube des Partners tauschen kann (Zug 140)', () => {
+    // Rot ist fertig und spielt mit dem bekannten Buben für Gelb; Kugel 11 steht als Sperre auf f32, Blau läuft von f22 und f27 darauf zu
+    const s = scenario(
+      { players: 4 },
+      {
+        pegs: {
+          [peg(0, 0)]: fin(2), [peg(0, 1)]: fin(3), [peg(0, 2)]: fin(0), [peg(0, 3)]: fin(1),
+          [peg(1, 0)]: ring(27), [peg(1, 1)]: ring(15), [peg(1, 2)]: fin(3), [peg(1, 3)]: ring(22),
+          [peg(2, 0)]: fin(0), [peg(2, 1)]: fin(2), [peg(2, 2)]: ring(48), [peg(2, 3)]: ring(32),
+          [peg(3, 0)]: fin(3), [peg(3, 1)]: fin(2), [peg(3, 2)]: fin(1), [peg(3, 3)]: fin(0),
+        },
+        hands: [['J'], [], ['8'], ['3']],
+        current: 2,
+      },
+    );
+    s.given = [{ from: 2, to: 0, card: 'J' }];
+    const a = chooseAction(s, 2, 'expert', makeRand(1));
+    expect(a.moves).toEqual([{ t: 'move', peg: peg(2, 2), steps: 8 }]);
+  });
+
   it('Experte bereitet mit seinem Zug den Zug mit der abgegebenen Karte vor', () => {
     // Partner (Spieler 2) hält die 9 und steht 8 Felder vor dem Haus; der Bube holt ihn mit dem Tausch genau dorthin
     const s = scenario(
