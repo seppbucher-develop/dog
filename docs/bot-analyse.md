@@ -154,3 +154,9 @@ Experte mit `forceDump` 60 (Beschränkung auf Teamspiel testweise aufgehoben) ge
 
 Kein Vorteil, bei 3 Spielern eher leicht darunter. `forceDump` bleibt deshalb im Einzelspiel aus (`layout.teams` in `chooseAction`).
 5 Spieler nicht gemessen: 300 Spiele sind mit Vorausschau in 30 Minuten nicht durchgelaufen.
+
+## Sperre gegen Partnerbuben (`blockGiveup`)
+
+Eine Kugel auf dem Startfeld lässt sich nicht tauschen. Im Term „Partnerkarte“ zog der Experte deshalb die Sperre weg, damit der bekannte Bube des Partners tauschen konnte (Log „Zug 140“). `partnerCardGain` zieht jetzt `blockGiveup` (100) je Sperrpunkt (`blockTerm`) der aufgegebenen Sperre vom Tauschgewinn ab. Ein globales `block` ≥ 100 löste das ebenfalls, brach aber drei Tests zum Herauskommen mit Partnerkarte.
+
+Siegquote A (`blockGiveup` 100) gegen Experte ohne (0), 4 Spieler (Teams): 53,3 % ±5,6, n=300, also kein Schaden.
